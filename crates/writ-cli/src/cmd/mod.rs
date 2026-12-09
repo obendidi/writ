@@ -12,6 +12,7 @@ pub mod init;
 pub mod ir;
 pub mod lint;
 pub mod mcp;
+pub mod project;
 pub mod render;
 pub mod seal;
 pub mod status;
