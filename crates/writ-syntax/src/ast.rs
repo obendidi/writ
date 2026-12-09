@@ -202,8 +202,15 @@ pub struct Block {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "s", rename_all = "snake_case")]
 pub enum Stmt {
-    Assign { target: Ident, value: Expr, span: Span },
-    Return { value: Expr, span: Span },
+    Assign {
+        target: Ident,
+        value: Expr,
+        span: Span,
+    },
+    Return {
+        value: Expr,
+        span: Span,
+    },
 }
 
 /// `def name(params) -> T:` + body. A pure helper evaluated by the referee; never implemented.
@@ -277,31 +284,63 @@ pub struct Expr {
 pub enum ExprKind {
     /// Decimal digits, underscores removed, optional leading `-` folded in by the parser only
     /// for literals. Arbitrary precision.
-    Int { value: String },
-    Float { value: f64 },
-    Str { value: String },
+    Int {
+        value: String,
+    },
+    Float {
+        value: f64,
+    },
+    Str {
+        value: String,
+    },
     /// `f"TX:{t.src}"` — alternating literal text and expressions.
-    FStr { parts: Vec<FPart> },
-    Bool { value: bool },
+    FStr {
+        parts: Vec<FPart>,
+    },
+    Bool {
+        value: bool,
+    },
     None,
-    Name { name: String },
-    List { items: Vec<Expr> },
-    Set { items: Vec<Expr> },
-    Map { entries: Vec<MapEntry> },
-    Tuple { items: Vec<Expr> },
+    Name {
+        name: String,
+    },
+    List {
+        items: Vec<Expr>,
+    },
+    Set {
+        items: Vec<Expr>,
+    },
+    Map {
+        entries: Vec<MapEntry>,
+    },
+    Tuple {
+        items: Vec<Expr>,
+    },
     /// Function call, record constructor `Transfer(src="a")`, variant constructor
     /// `Shipped(tracking="x")`, builtin call, or port-state override in examples
     /// `SeenStore(seen={"e1"})`. The checker resolves which.
-    Call { func: Box<Expr>, args: Vec<Arg> },
+    Call {
+        func: Box<Expr>,
+        args: Vec<Arg>,
+    },
     /// `x.field`, `events.calls`, `events.emit.calls`, `m.values` (when followed by a call).
-    Attr { obj: Box<Expr>, name: Ident },
-    Index { obj: Box<Expr>, index: Box<Expr> },
+    Attr {
+        obj: Box<Expr>,
+        name: Ident,
+    },
+    Index {
+        obj: Box<Expr>,
+        index: Box<Expr>,
+    },
     Slice {
         obj: Box<Expr>,
         lo: Option<Box<Expr>>,
         hi: Option<Box<Expr>>,
     },
-    Unary { op: UnaryOp, operand: Box<Expr> },
+    Unary {
+        op: UnaryOp,
+        operand: Box<Expr>,
+    },
     Binary {
         op: BinOp,
         left: Box<Expr>,
@@ -327,7 +366,10 @@ pub enum ExprKind {
         clauses: Vec<CompClause>,
     },
     /// `x is Variant` — true when the enum value `x` has that variant.
-    Is { operand: Box<Expr>, variant: Ident },
+    Is {
+        operand: Box<Expr>,
+        variant: Ident,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
