@@ -693,6 +693,27 @@ mod tests {
     }
 
     #[test]
+    fn python_probe_snippet_runs_and_parses() {
+        let Some(python) = ["python3", "python"].into_iter().find(|p| tool_on_path(p)) else {
+            eprintln!("no python on PATH; skipping");
+            return;
+        };
+        let out = Command::new(python)
+            .args(["-c", PYTHON_PROBE])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let env = parse_python_probe(&String::from_utf8_lossy(&out.stdout)).unwrap();
+        assert!(env.executable.is_absolute());
+        assert!(!env.read_dirs.is_empty());
+        assert!(env.read_dirs.iter().all(|d| d.is_absolute()));
+    }
+
+    #[test]
     fn policy_validation() {
         assert!(policy().validate().is_ok());
         let mut bad = policy();
