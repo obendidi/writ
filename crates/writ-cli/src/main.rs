@@ -11,7 +11,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
-#[command(name = "writ", version, about = "Contracts your coding agent can't silently break")]
+#[command(
+    name = "writ",
+    version,
+    about = "Contracts your coding agent can't silently break"
+)]
 struct Cli {
     /// Project root (the directory holding writ.toml). Defaults to the nearest ancestor with one.
     #[arg(long, global = true)]

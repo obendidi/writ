@@ -1,0 +1,3842 @@
+{
+  "binds": [
+    {
+      "lang": "python",
+      "naming": "verbatim",
+      "path": "src/webhook.py",
+      "span": {
+        "col": 1,
+        "end": 41,
+        "line": 2,
+        "start": 13
+      }
+    }
+  ],
+  "defs": {},
+  "enums": {
+    "WebhookError": {
+      "name": {
+        "name": "WebhookError",
+        "span": {
+          "col": 6,
+          "end": 256,
+          "line": 12,
+          "start": 244
+        }
+      },
+      "span": {
+        "col": 1,
+        "end": 274,
+        "line": 12,
+        "start": 239
+      },
+      "variants": [
+        {
+          "fields": [],
+          "name": {
+            "name": "BadSignature",
+            "span": {
+              "col": 5,
+              "end": 274,
+              "line": 13,
+              "start": 262
+            }
+          },
+          "span": {
+            "col": 5,
+            "end": 274,
+            "line": 13,
+            "start": 262
+          }
+        }
+      ]
+    }
+  },
+  "fns": {
+    "handle": {
+      "effects": [
+        {
+          "name": "signatures",
+          "span": {
+            "col": 14,
+            "end": 814,
+            "line": 33,
+            "start": 804
+          }
+        },
+        {
+          "name": "seen",
+          "span": {
+            "col": 26,
+            "end": 820,
+            "line": 33,
+            "start": 816
+          }
+        },
+        {
+          "name": "ledger",
+          "span": {
+            "col": 32,
+            "end": 828,
+            "line": 33,
+            "start": 822
+          }
+        },
+        {
+          "name": "audit",
+          "span": {
+            "col": 40,
+            "end": 835,
+            "line": 33,
+            "start": 830
+          }
+        }
+      ],
+      "ensures": [
+        {
+          "e": "compare",
+          "first": {
+            "e": "attr",
+            "id": 29,
+            "name": {
+              "name": "calls",
+              "span": {
+                "col": 26,
+                "end": 953,
+                "line": 37,
+                "start": 948
+              }
+            },
+            "obj": {
+              "e": "attr",
+              "id": 30,
+              "name": {
+                "name": "valid",
+                "span": {
+                  "col": 20,
+                  "end": 947,
+                  "line": 37,
+                  "start": 942
+                }
+              },
+              "obj": {
+                "e": "name",
+                "id": 31,
+                "name": "signatures",
+                "span": {
+                  "col": 9,
+                  "end": 941,
+                  "line": 37,
+                  "start": 931
+                }
+              },
+              "span": {
+                "col": 9,
+                "end": 947,
+                "line": 37,
+                "start": 931
+              }
+            },
+            "span": {
+              "col": 9,
+              "end": 953,
+              "line": 37,
+              "start": 931
+            }
+          },
+          "id": 28,
+          "rest": [
+            [
+              "eq",
+              {
+                "e": "list",
+                "id": 32,
+                "items": [
+                  {
+                    "e": "tuple",
+                    "id": 33,
+                    "items": [
+                      {
+                        "e": "name",
+                        "id": 34,
+                        "name": "body",
+                        "span": {
+                          "col": 37,
+                          "end": 963,
+                          "line": 37,
+                          "start": 959
+                        }
+                      },
+                      {
+                        "e": "name",
+                        "id": 35,
+                        "name": "signature",
+                        "span": {
+                          "col": 43,
+                          "end": 974,
+                          "line": 37,
+                          "start": 965
+                        }
+                      }
+                    ],
+                    "span": {
+                      "col": 36,
+                      "end": 975,
+                      "line": 37,
+                      "start": 958
+                    }
+                  }
+                ],
+                "span": {
+                  "col": 35,
+                  "end": 976,
+                  "line": 37,
+                  "start": 957
+                }
+              }
+            ]
+          ],
+          "span": {
+            "col": 9,
+            "end": 976,
+            "line": 37,
+            "start": 931
+          }
+        },
+        {
+          "e": "compare",
+          "first": {
+            "e": "name",
+            "id": 37,
+            "name": "result",
+            "span": {
+              "col": 9,
+              "end": 991,
+              "line": 38,
+              "start": 985
+            }
+          },
+          "id": 36,
+          "rest": [
+            [
+              "eq",
+              {
+                "cond": {
+                  "e": "compare",
+                  "first": {
+                    "e": "attr",
+                    "id": 41,
+                    "name": {
+                      "name": "id",
+                      "span": {
+                        "col": 41,
+                        "end": 1019,
+                        "line": 38,
+                        "start": 1017
+                      }
+                    },
+                    "obj": {
+                      "e": "name",
+                      "id": 42,
+                      "name": "event",
+                      "span": {
+                        "col": 35,
+                        "end": 1016,
+                        "line": 38,
+                        "start": 1011
+                      }
+                    },
+                    "span": {
+                      "col": 35,
+                      "end": 1019,
+                      "line": 38,
+                      "start": 1011
+                    }
+                  },
+                  "id": 40,
+                  "rest": [
+                    [
+                      "in",
+                      {
+                        "args": [
+                          {
+                            "name": null,
+                            "value": {
+                              "e": "attr",
+                              "id": 45,
+                              "name": {
+                                "name": "seen",
+                                "span": {
+                                  "col": 56,
+                                  "end": 1036,
+                                  "line": 38,
+                                  "start": 1032
+                                }
+                              },
+                              "obj": {
+                                "e": "name",
+                                "id": 46,
+                                "name": "seen",
+                                "span": {
+                                  "col": 51,
+                                  "end": 1031,
+                                  "line": 38,
+                                  "start": 1027
+                                }
+                              },
+                              "span": {
+                                "col": 51,
+                                "end": 1036,
+                                "line": 38,
+                                "start": 1027
+                              }
+                            }
+                          }
+                        ],
+                        "e": "call",
+                        "func": {
+                          "e": "name",
+                          "id": 44,
+                          "name": "old",
+                          "span": {
+                            "col": 47,
+                            "end": 1026,
+                            "line": 38,
+                            "start": 1023
+                          }
+                        },
+                        "id": 43,
+                        "span": {
+                          "col": 47,
+                          "end": 1037,
+                          "line": 38,
+                          "start": 1023
+                        }
+                      }
+                    ]
+                  ],
+                  "span": {
+                    "col": 35,
+                    "end": 1037,
+                    "line": 38,
+                    "start": 1011
+                  }
+                },
+                "e": "if_else",
+                "id": 38,
+                "otherwise": {
+                  "e": "str",
+                  "id": 47,
+                  "span": {
+                    "col": 67,
+                    "end": 1052,
+                    "line": 38,
+                    "start": 1043
+                  },
+                  "value": "applied"
+                },
+                "span": {
+                  "col": 19,
+                  "end": 1053,
+                  "line": 38,
+                  "start": 995
+                },
+                "then": {
+                  "e": "str",
+                  "id": 39,
+                  "span": {
+                    "col": 20,
+                    "end": 1007,
+                    "line": 38,
+                    "start": 996
+                  },
+                  "value": "duplicate"
+                }
+              }
+            ]
+          ],
+          "span": {
+            "col": 9,
+            "end": 1053,
+            "line": 38,
+            "start": 985
+          }
+        },
+        {
+          "e": "compare",
+          "first": {
+            "e": "attr",
+            "id": 49,
+            "name": {
+              "name": "seen",
+              "span": {
+                "col": 14,
+                "end": 1071,
+                "line": 39,
+                "start": 1067
+              }
+            },
+            "obj": {
+              "e": "name",
+              "id": 50,
+              "name": "seen",
+              "span": {
+                "col": 9,
+                "end": 1066,
+                "line": 39,
+                "start": 1062
+              }
+            },
+            "span": {
+              "col": 9,
+              "end": 1071,
+              "line": 39,
+              "start": 1062
+            }
+          },
+          "id": 48,
+          "rest": [
+            [
+              "eq",
+              {
+                "e": "binary",
+                "id": 51,
+                "left": {
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "e": "attr",
+                        "id": 54,
+                        "name": {
+                          "name": "seen",
+                          "span": {
+                            "col": 31,
+                            "end": 1088,
+                            "line": 39,
+                            "start": 1084
+                          }
+                        },
+                        "obj": {
+                          "e": "name",
+                          "id": 55,
+                          "name": "seen",
+                          "span": {
+                            "col": 26,
+                            "end": 1083,
+                            "line": 39,
+                            "start": 1079
+                          }
+                        },
+                        "span": {
+                          "col": 26,
+                          "end": 1088,
+                          "line": 39,
+                          "start": 1079
+                        }
+                      }
+                    }
+                  ],
+                  "e": "call",
+                  "func": {
+                    "e": "name",
+                    "id": 53,
+                    "name": "old",
+                    "span": {
+                      "col": 22,
+                      "end": 1078,
+                      "line": 39,
+                      "start": 1075
+                    }
+                  },
+                  "id": 52,
+                  "span": {
+                    "col": 22,
+                    "end": 1089,
+                    "line": 39,
+                    "start": 1075
+                  }
+                },
+                "op": "bit_or",
+                "right": {
+                  "e": "set",
+                  "id": 56,
+                  "items": [
+                    {
+                      "e": "attr",
+                      "id": 57,
+                      "name": {
+                        "name": "id",
+                        "span": {
+                          "col": 46,
+                          "end": 1101,
+                          "line": 39,
+                          "start": 1099
+                        }
+                      },
+                      "obj": {
+                        "e": "name",
+                        "id": 58,
+                        "name": "event",
+                        "span": {
+                          "col": 40,
+                          "end": 1098,
+                          "line": 39,
+                          "start": 1093
+                        }
+                      },
+                      "span": {
+                        "col": 40,
+                        "end": 1101,
+                        "line": 39,
+                        "start": 1093
+                      }
+                    }
+                  ],
+                  "span": {
+                    "col": 39,
+                    "end": 1102,
+                    "line": 39,
+                    "start": 1092
+                  }
+                },
+                "span": {
+                  "col": 22,
+                  "end": 1102,
+                  "line": 39,
+                  "start": 1075
+                }
+              }
+            ]
+          ],
+          "span": {
+            "col": 9,
+            "end": 1102,
+            "line": 39,
+            "start": 1062
+          }
+        },
+        {
+          "e": "binary",
+          "id": 59,
+          "left": {
+            "e": "compare",
+            "first": {
+              "e": "name",
+              "id": 61,
+              "name": "result",
+              "span": {
+                "col": 9,
+                "end": 1117,
+                "line": 40,
+                "start": 1111
+              }
+            },
+            "id": 60,
+            "rest": [
+              [
+                "eq",
+                {
+                  "e": "str",
+                  "id": 62,
+                  "span": {
+                    "col": 19,
+                    "end": 1132,
+                    "line": 40,
+                    "start": 1121
+                  },
+                  "value": "duplicate"
+                }
+              ]
+            ],
+            "span": {
+              "col": 9,
+              "end": 1132,
+              "line": 40,
+              "start": 1111
+            }
+          },
+          "op": "implies",
+          "right": {
+            "e": "compare",
+            "first": {
+              "e": "attr",
+              "id": 64,
+              "name": {
+                "name": "calls",
+                "span": {
+                  "col": 46,
+                  "end": 1153,
+                  "line": 40,
+                  "start": 1148
+                }
+              },
+              "obj": {
+                "e": "name",
+                "id": 65,
+                "name": "ledger",
+                "span": {
+                  "col": 39,
+                  "end": 1147,
+                  "line": 40,
+                  "start": 1141
+                }
+              },
+              "span": {
+                "col": 39,
+                "end": 1153,
+                "line": 40,
+                "start": 1141
+              }
+            },
+            "id": 63,
+            "rest": [
+              [
+                "eq",
+                {
+                  "e": "list",
+                  "id": 66,
+                  "items": [],
+                  "span": {
+                    "col": 55,
+                    "end": 1159,
+                    "line": 40,
+                    "start": 1157
+                  }
+                }
+              ]
+            ],
+            "span": {
+              "col": 39,
+              "end": 1159,
+              "line": 40,
+              "start": 1141
+            }
+          },
+          "span": {
+            "col": 9,
+            "end": 1159,
+            "line": 40,
+            "start": 1111
+          }
+        },
+        {
+          "e": "binary",
+          "id": 67,
+          "left": {
+            "e": "binary",
+            "id": 68,
+            "left": {
+              "e": "compare",
+              "first": {
+                "e": "name",
+                "id": 70,
+                "name": "result",
+                "span": {
+                  "col": 9,
+                  "end": 1174,
+                  "line": 41,
+                  "start": 1168
+                }
+              },
+              "id": 69,
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "e": "str",
+                    "id": 71,
+                    "span": {
+                      "col": 19,
+                      "end": 1187,
+                      "line": 41,
+                      "start": 1178
+                    },
+                    "value": "applied"
+                  }
+                ]
+              ],
+              "span": {
+                "col": 9,
+                "end": 1187,
+                "line": 41,
+                "start": 1168
+              }
+            },
+            "op": "and",
+            "right": {
+              "e": "compare",
+              "first": {
+                "e": "attr",
+                "id": 73,
+                "name": {
+                  "name": "kind",
+                  "span": {
+                    "col": 39,
+                    "end": 1202,
+                    "line": 41,
+                    "start": 1198
+                  }
+                },
+                "obj": {
+                  "e": "name",
+                  "id": 74,
+                  "name": "event",
+                  "span": {
+                    "col": 33,
+                    "end": 1197,
+                    "line": 41,
+                    "start": 1192
+                  }
+                },
+                "span": {
+                  "col": 33,
+                  "end": 1202,
+                  "line": 41,
+                  "start": 1192
+                }
+              },
+              "id": 72,
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "e": "str",
+                    "id": 75,
+                    "span": {
+                      "col": 47,
+                      "end": 1224,
+                      "line": 41,
+                      "start": 1206
+                    },
+                    "value": "charge.succeeded"
+                  }
+                ]
+              ],
+              "span": {
+                "col": 33,
+                "end": 1224,
+                "line": 41,
+                "start": 1192
+              }
+            },
+            "span": {
+              "col": 9,
+              "end": 1224,
+              "line": 41,
+              "start": 1168
+            }
+          },
+          "op": "implies",
+          "right": {
+            "e": "binary",
+            "id": 76,
+            "left": {
+              "e": "compare",
+              "first": {
+                "e": "attr",
+                "id": 78,
+                "name": {
+                  "name": "calls",
+                  "span": {
+                    "col": 88,
+                    "end": 1252,
+                    "line": 41,
+                    "start": 1247
+                  }
+                },
+                "obj": {
+                  "e": "attr",
+                  "id": 79,
+                  "name": {
+                    "name": "credit",
+                    "span": {
+                      "col": 81,
+                      "end": 1246,
+                      "line": 41,
+                      "start": 1240
+                    }
+                  },
+                  "obj": {
+                    "e": "name",
+                    "id": 80,
+                    "name": "ledger",
+                    "span": {
+                      "col": 74,
+                      "end": 1239,
+                      "line": 41,
+                      "start": 1233
+                    }
+                  },
+                  "span": {
+                    "col": 74,
+                    "end": 1246,
+                    "line": 41,
+                    "start": 1233
+                  }
+                },
+                "span": {
+                  "col": 74,
+                  "end": 1252,
+                  "line": 41,
+                  "start": 1233
+                }
+              },
+              "id": 77,
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "e": "list",
+                    "id": 81,
+                    "items": [
+                      {
+                        "e": "tuple",
+                        "id": 82,
+                        "items": [
+                          {
+                            "e": "attr",
+                            "id": 83,
+                            "name": {
+                              "name": "id",
+                              "span": {
+                                "col": 105,
+                                "end": 1266,
+                                "line": 41,
+                                "start": 1264
+                              }
+                            },
+                            "obj": {
+                              "e": "name",
+                              "id": 84,
+                              "name": "event",
+                              "span": {
+                                "col": 99,
+                                "end": 1263,
+                                "line": 41,
+                                "start": 1258
+                              }
+                            },
+                            "span": {
+                              "col": 99,
+                              "end": 1266,
+                              "line": 41,
+                              "start": 1258
+                            }
+                          },
+                          {
+                            "e": "attr",
+                            "id": 85,
+                            "name": {
+                              "name": "amount",
+                              "span": {
+                                "col": 115,
+                                "end": 1280,
+                                "line": 41,
+                                "start": 1274
+                              }
+                            },
+                            "obj": {
+                              "e": "name",
+                              "id": 86,
+                              "name": "event",
+                              "span": {
+                                "col": 109,
+                                "end": 1273,
+                                "line": 41,
+                                "start": 1268
+                              }
+                            },
+                            "span": {
+                              "col": 109,
+                              "end": 1280,
+                              "line": 41,
+                              "start": 1268
+                            }
+                          }
+                        ],
+                        "span": {
+                          "col": 98,
+                          "end": 1281,
+                          "line": 41,
+                          "start": 1257
+                        }
+                      }
+                    ],
+                    "span": {
+                      "col": 97,
+                      "end": 1282,
+                      "line": 41,
+                      "start": 1256
+                    }
+                  }
+                ]
+              ],
+              "span": {
+                "col": 74,
+                "end": 1282,
+                "line": 41,
+                "start": 1233
+              }
+            },
+            "op": "and",
+            "right": {
+              "e": "compare",
+              "first": {
+                "e": "attr",
+                "id": 88,
+                "name": {
+                  "name": "calls",
+                  "span": {
+                    "col": 141,
+                    "end": 1305,
+                    "line": 41,
+                    "start": 1300
+                  }
+                },
+                "obj": {
+                  "e": "attr",
+                  "id": 89,
+                  "name": {
+                    "name": "debit",
+                    "span": {
+                      "col": 135,
+                      "end": 1299,
+                      "line": 41,
+                      "start": 1294
+                    }
+                  },
+                  "obj": {
+                    "e": "name",
+                    "id": 90,
+                    "name": "ledger",
+                    "span": {
+                      "col": 128,
+                      "end": 1293,
+                      "line": 41,
+                      "start": 1287
+                    }
+                  },
+                  "span": {
+                    "col": 128,
+                    "end": 1299,
+                    "line": 41,
+                    "start": 1287
+                  }
+                },
+                "span": {
+                  "col": 128,
+                  "end": 1305,
+                  "line": 41,
+                  "start": 1287
+                }
+              },
+              "id": 87,
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "e": "list",
+                    "id": 91,
+                    "items": [],
+                    "span": {
+                      "col": 150,
+                      "end": 1311,
+                      "line": 41,
+                      "start": 1309
+                    }
+                  }
+                ]
+              ],
+              "span": {
+                "col": 128,
+                "end": 1311,
+                "line": 41,
+                "start": 1287
+              }
+            },
+            "span": {
+              "col": 74,
+              "end": 1311,
+              "line": 41,
+              "start": 1233
+            }
+          },
+          "span": {
+            "col": 9,
+            "end": 1311,
+            "line": 41,
+            "start": 1168
+          }
+        },
+        {
+          "e": "binary",
+          "id": 92,
+          "left": {
+            "e": "binary",
+            "id": 93,
+            "left": {
+              "e": "compare",
+              "first": {
+                "e": "name",
+                "id": 95,
+                "name": "result",
+                "span": {
+                  "col": 9,
+                  "end": 1326,
+                  "line": 42,
+                  "start": 1320
+                }
+              },
+              "id": 94,
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "e": "str",
+                    "id": 96,
+                    "span": {
+                      "col": 19,
+                      "end": 1339,
+                      "line": 42,
+                      "start": 1330
+                    },
+                    "value": "applied"
+                  }
+                ]
+              ],
+              "span": {
+                "col": 9,
+                "end": 1339,
+                "line": 42,
+                "start": 1320
+              }
+            },
+            "op": "and",
+            "right": {
+              "e": "compare",
+              "first": {
+                "e": "attr",
+                "id": 98,
+                "name": {
+                  "name": "kind",
+                  "span": {
+                    "col": 39,
+                    "end": 1354,
+                    "line": 42,
+                    "start": 1350
+                  }
+                },
+                "obj": {
+                  "e": "name",
+                  "id": 99,
+                  "name": "event",
+                  "span": {
+                    "col": 33,
+                    "end": 1349,
+                    "line": 42,
+                    "start": 1344
+                  }
+                },
+                "span": {
+                  "col": 33,
+                  "end": 1354,
+                  "line": 42,
+                  "start": 1344
+                }
+              },
+              "id": 97,
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "e": "str",
+                    "id": 100,
+                    "span": {
+                      "col": 47,
+                      "end": 1375,
+                      "line": 42,
+                      "start": 1358
+                    },
+                    "value": "charge.refunded"
+                  }
+                ]
+              ],
+              "span": {
+                "col": 33,
+                "end": 1375,
+                "line": 42,
+                "start": 1344
+              }
+            },
+            "span": {
+              "col": 9,
+              "end": 1375,
+              "line": 42,
+              "start": 1320
+            }
+          },
+          "op": "implies",
+          "right": {
+            "e": "binary",
+            "id": 101,
+            "left": {
+              "e": "compare",
+              "first": {
+                "e": "attr",
+                "id": 103,
+                "name": {
+                  "name": "calls",
+                  "span": {
+                    "col": 86,
+                    "end": 1402,
+                    "line": 42,
+                    "start": 1397
+                  }
+                },
+                "obj": {
+                  "e": "attr",
+                  "id": 104,
+                  "name": {
+                    "name": "debit",
+                    "span": {
+                      "col": 80,
+                      "end": 1396,
+                      "line": 42,
+                      "start": 1391
+                    }
+                  },
+                  "obj": {
+                    "e": "name",
+                    "id": 105,
+                    "name": "ledger",
+                    "span": {
+                      "col": 73,
+                      "end": 1390,
+                      "line": 42,
+                      "start": 1384
+                    }
+                  },
+                  "span": {
+                    "col": 73,
+                    "end": 1396,
+                    "line": 42,
+                    "start": 1384
+                  }
+                },
+                "span": {
+                  "col": 73,
+                  "end": 1402,
+                  "line": 42,
+                  "start": 1384
+                }
+              },
+              "id": 102,
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "e": "list",
+                    "id": 106,
+                    "items": [
+                      {
+                        "e": "tuple",
+                        "id": 107,
+                        "items": [
+                          {
+                            "e": "attr",
+                            "id": 108,
+                            "name": {
+                              "name": "id",
+                              "span": {
+                                "col": 103,
+                                "end": 1416,
+                                "line": 42,
+                                "start": 1414
+                              }
+                            },
+                            "obj": {
+                              "e": "name",
+                              "id": 109,
+                              "name": "event",
+                              "span": {
+                                "col": 97,
+                                "end": 1413,
+                                "line": 42,
+                                "start": 1408
+                              }
+                            },
+                            "span": {
+                              "col": 97,
+                              "end": 1416,
+                              "line": 42,
+                              "start": 1408
+                            }
+                          },
+                          {
+                            "e": "attr",
+                            "id": 110,
+                            "name": {
+                              "name": "amount",
+                              "span": {
+                                "col": 113,
+                                "end": 1430,
+                                "line": 42,
+                                "start": 1424
+                              }
+                            },
+                            "obj": {
+                              "e": "name",
+                              "id": 111,
+                              "name": "event",
+                              "span": {
+                                "col": 107,
+                                "end": 1423,
+                                "line": 42,
+                                "start": 1418
+                              }
+                            },
+                            "span": {
+                              "col": 107,
+                              "end": 1430,
+                              "line": 42,
+                              "start": 1418
+                            }
+                          }
+                        ],
+                        "span": {
+                          "col": 96,
+                          "end": 1431,
+                          "line": 42,
+                          "start": 1407
+                        }
+                      }
+                    ],
+                    "span": {
+                      "col": 95,
+                      "end": 1432,
+                      "line": 42,
+                      "start": 1406
+                    }
+                  }
+                ]
+              ],
+              "span": {
+                "col": 73,
+                "end": 1432,
+                "line": 42,
+                "start": 1384
+              }
+            },
+            "op": "and",
+            "right": {
+              "e": "compare",
+              "first": {
+                "e": "attr",
+                "id": 113,
+                "name": {
+                  "name": "calls",
+                  "span": {
+                    "col": 140,
+                    "end": 1456,
+                    "line": 42,
+                    "start": 1451
+                  }
+                },
+                "obj": {
+                  "e": "attr",
+                  "id": 114,
+                  "name": {
+                    "name": "credit",
+                    "span": {
+                      "col": 133,
+                      "end": 1450,
+                      "line": 42,
+                      "start": 1444
+                    }
+                  },
+                  "obj": {
+                    "e": "name",
+                    "id": 115,
+                    "name": "ledger",
+                    "span": {
+                      "col": 126,
+                      "end": 1443,
+                      "line": 42,
+                      "start": 1437
+                    }
+                  },
+                  "span": {
+                    "col": 126,
+                    "end": 1450,
+                    "line": 42,
+                    "start": 1437
+                  }
+                },
+                "span": {
+                  "col": 126,
+                  "end": 1456,
+                  "line": 42,
+                  "start": 1437
+                }
+              },
+              "id": 112,
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "e": "list",
+                    "id": 116,
+                    "items": [],
+                    "span": {
+                      "col": 149,
+                      "end": 1462,
+                      "line": 42,
+                      "start": 1460
+                    }
+                  }
+                ]
+              ],
+              "span": {
+                "col": 126,
+                "end": 1462,
+                "line": 42,
+                "start": 1437
+              }
+            },
+            "span": {
+              "col": 73,
+              "end": 1462,
+              "line": 42,
+              "start": 1384
+            }
+          },
+          "span": {
+            "col": 9,
+            "end": 1462,
+            "line": 42,
+            "start": 1320
+          }
+        }
+      ],
+      "examples": [
+        {
+          "expr": {
+            "args": [
+              {
+                "name": null,
+                "value": {
+                  "args": [
+                    {
+                      "name": {
+                        "name": "id",
+                        "span": {
+                          "col": 22,
+                          "end": 1569,
+                          "line": 46,
+                          "start": 1567
+                        }
+                      },
+                      "value": {
+                        "e": "str",
+                        "id": 129,
+                        "span": {
+                          "col": 25,
+                          "end": 1574,
+                          "line": 46,
+                          "start": 1570
+                        },
+                        "value": "e1"
+                      }
+                    },
+                    {
+                      "name": {
+                        "name": "kind",
+                        "span": {
+                          "col": 31,
+                          "end": 1580,
+                          "line": 46,
+                          "start": 1576
+                        }
+                      },
+                      "value": {
+                        "e": "str",
+                        "id": 130,
+                        "span": {
+                          "col": 36,
+                          "end": 1599,
+                          "line": 46,
+                          "start": 1581
+                        },
+                        "value": "charge.succeeded"
+                      }
+                    },
+                    {
+                      "name": {
+                        "name": "amount",
+                        "span": {
+                          "col": 56,
+                          "end": 1607,
+                          "line": 46,
+                          "start": 1601
+                        }
+                      },
+                      "value": {
+                        "e": "int",
+                        "id": 131,
+                        "span": {
+                          "col": 63,
+                          "end": 1611,
+                          "line": 46,
+                          "start": 1608
+                        },
+                        "value": "500"
+                      }
+                    }
+                  ],
+                  "e": "call",
+                  "func": {
+                    "e": "name",
+                    "id": 128,
+                    "name": "Event",
+                    "span": {
+                      "col": 16,
+                      "end": 1566,
+                      "line": 46,
+                      "start": 1561
+                    }
+                  },
+                  "id": 127,
+                  "span": {
+                    "col": 16,
+                    "end": 1612,
+                    "line": 46,
+                    "start": 1561
+                  }
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "e": "str",
+                  "id": 132,
+                  "span": {
+                    "col": 69,
+                    "end": 1620,
+                    "line": 46,
+                    "start": 1614
+                  },
+                  "value": "body"
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "e": "str",
+                  "id": 133,
+                  "span": {
+                    "col": 77,
+                    "end": 1627,
+                    "line": 46,
+                    "start": 1622
+                  },
+                  "value": "sig"
+                }
+              }
+            ],
+            "e": "call",
+            "func": {
+              "e": "name",
+              "id": 126,
+              "name": "handle",
+              "span": {
+                "col": 9,
+                "end": 1560,
+                "line": 46,
+                "start": 1554
+              }
+            },
+            "id": 125,
+            "span": {
+              "col": 9,
+              "end": 1628,
+              "line": 46,
+              "start": 1554
+            }
+          },
+          "raises": {
+            "name": "BadSignature",
+            "span": {
+              "col": 91,
+              "end": 1648,
+              "line": 46,
+              "start": 1636
+            }
+          },
+          "span": {
+            "col": 9,
+            "end": 1648,
+            "line": 46,
+            "start": 1554
+          }
+        },
+        {
+          "expr": {
+            "e": "compare",
+            "first": {
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "args": [
+                      {
+                        "name": {
+                          "name": "id",
+                          "span": {
+                            "col": 22,
+                            "end": 1672,
+                            "line": 47,
+                            "start": 1670
+                          }
+                        },
+                        "value": {
+                          "e": "str",
+                          "id": 139,
+                          "span": {
+                            "col": 25,
+                            "end": 1677,
+                            "line": 47,
+                            "start": 1673
+                          },
+                          "value": "e1"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "kind",
+                          "span": {
+                            "col": 31,
+                            "end": 1683,
+                            "line": 47,
+                            "start": 1679
+                          }
+                        },
+                        "value": {
+                          "e": "str",
+                          "id": 140,
+                          "span": {
+                            "col": 36,
+                            "end": 1702,
+                            "line": 47,
+                            "start": 1684
+                          },
+                          "value": "charge.succeeded"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "amount",
+                          "span": {
+                            "col": 56,
+                            "end": 1710,
+                            "line": 47,
+                            "start": 1704
+                          }
+                        },
+                        "value": {
+                          "e": "int",
+                          "id": 141,
+                          "span": {
+                            "col": 63,
+                            "end": 1714,
+                            "line": 47,
+                            "start": 1711
+                          },
+                          "value": "500"
+                        }
+                      }
+                    ],
+                    "e": "call",
+                    "func": {
+                      "e": "name",
+                      "id": 138,
+                      "name": "Event",
+                      "span": {
+                        "col": 16,
+                        "end": 1669,
+                        "line": 47,
+                        "start": 1664
+                      }
+                    },
+                    "id": 137,
+                    "span": {
+                      "col": 16,
+                      "end": 1715,
+                      "line": 47,
+                      "start": 1664
+                    }
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "e": "str",
+                    "id": 142,
+                    "span": {
+                      "col": 69,
+                      "end": 1723,
+                      "line": 47,
+                      "start": 1717
+                    },
+                    "value": "body"
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "e": "str",
+                    "id": 143,
+                    "span": {
+                      "col": 77,
+                      "end": 1730,
+                      "line": 47,
+                      "start": 1725
+                    },
+                    "value": "sig"
+                  }
+                },
+                {
+                  "name": {
+                    "name": "signatures",
+                    "span": {
+                      "col": 84,
+                      "end": 1742,
+                      "line": 47,
+                      "start": 1732
+                    }
+                  },
+                  "value": {
+                    "args": [
+                      {
+                        "name": {
+                          "name": "valid",
+                          "span": {
+                            "col": 106,
+                            "end": 1759,
+                            "line": 47,
+                            "start": 1754
+                          }
+                        },
+                        "value": {
+                          "e": "list",
+                          "id": 146,
+                          "items": [
+                            {
+                              "e": "bool",
+                              "id": 147,
+                              "span": {
+                                "col": 113,
+                                "end": 1765,
+                                "line": 47,
+                                "start": 1761
+                              },
+                              "value": true
+                            }
+                          ],
+                          "span": {
+                            "col": 112,
+                            "end": 1766,
+                            "line": 47,
+                            "start": 1760
+                          }
+                        }
+                      }
+                    ],
+                    "e": "call",
+                    "func": {
+                      "e": "name",
+                      "id": 145,
+                      "name": "Signatures",
+                      "span": {
+                        "col": 95,
+                        "end": 1753,
+                        "line": 47,
+                        "start": 1743
+                      }
+                    },
+                    "id": 144,
+                    "span": {
+                      "col": 95,
+                      "end": 1767,
+                      "line": 47,
+                      "start": 1743
+                    }
+                  }
+                },
+                {
+                  "name": {
+                    "name": "seen",
+                    "span": {
+                      "col": 121,
+                      "end": 1773,
+                      "line": 47,
+                      "start": 1769
+                    }
+                  },
+                  "value": {
+                    "args": [
+                      {
+                        "name": {
+                          "name": "seen",
+                          "span": {
+                            "col": 137,
+                            "end": 1789,
+                            "line": 47,
+                            "start": 1785
+                          }
+                        },
+                        "value": {
+                          "args": [],
+                          "e": "call",
+                          "func": {
+                            "e": "name",
+                            "id": 151,
+                            "name": "set",
+                            "span": {
+                              "col": 142,
+                              "end": 1793,
+                              "line": 47,
+                              "start": 1790
+                            }
+                          },
+                          "id": 150,
+                          "span": {
+                            "col": 142,
+                            "end": 1795,
+                            "line": 47,
+                            "start": 1790
+                          }
+                        }
+                      }
+                    ],
+                    "e": "call",
+                    "func": {
+                      "e": "name",
+                      "id": 149,
+                      "name": "SeenEvents",
+                      "span": {
+                        "col": 126,
+                        "end": 1784,
+                        "line": 47,
+                        "start": 1774
+                      }
+                    },
+                    "id": 148,
+                    "span": {
+                      "col": 126,
+                      "end": 1796,
+                      "line": 47,
+                      "start": 1774
+                    }
+                  }
+                }
+              ],
+              "e": "call",
+              "func": {
+                "e": "name",
+                "id": 136,
+                "name": "handle",
+                "span": {
+                  "col": 9,
+                  "end": 1663,
+                  "line": 47,
+                  "start": 1657
+                }
+              },
+              "id": 135,
+              "span": {
+                "col": 9,
+                "end": 1797,
+                "line": 47,
+                "start": 1657
+              }
+            },
+            "id": 134,
+            "rest": [
+              [
+                "eq",
+                {
+                  "e": "str",
+                  "id": 152,
+                  "span": {
+                    "col": 153,
+                    "end": 1810,
+                    "line": 47,
+                    "start": 1801
+                  },
+                  "value": "applied"
+                }
+              ]
+            ],
+            "span": {
+              "col": 9,
+              "end": 1810,
+              "line": 47,
+              "start": 1657
+            }
+          },
+          "raises": null,
+          "span": {
+            "col": 9,
+            "end": 1810,
+            "line": 47,
+            "start": 1657
+          }
+        },
+        {
+          "expr": {
+            "e": "compare",
+            "first": {
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "args": [
+                      {
+                        "name": {
+                          "name": "id",
+                          "span": {
+                            "col": 22,
+                            "end": 1834,
+                            "line": 48,
+                            "start": 1832
+                          }
+                        },
+                        "value": {
+                          "e": "str",
+                          "id": 158,
+                          "span": {
+                            "col": 25,
+                            "end": 1839,
+                            "line": 48,
+                            "start": 1835
+                          },
+                          "value": "e1"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "kind",
+                          "span": {
+                            "col": 31,
+                            "end": 1845,
+                            "line": 48,
+                            "start": 1841
+                          }
+                        },
+                        "value": {
+                          "e": "str",
+                          "id": 159,
+                          "span": {
+                            "col": 36,
+                            "end": 1864,
+                            "line": 48,
+                            "start": 1846
+                          },
+                          "value": "charge.succeeded"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "amount",
+                          "span": {
+                            "col": 56,
+                            "end": 1872,
+                            "line": 48,
+                            "start": 1866
+                          }
+                        },
+                        "value": {
+                          "e": "int",
+                          "id": 160,
+                          "span": {
+                            "col": 63,
+                            "end": 1876,
+                            "line": 48,
+                            "start": 1873
+                          },
+                          "value": "500"
+                        }
+                      }
+                    ],
+                    "e": "call",
+                    "func": {
+                      "e": "name",
+                      "id": 157,
+                      "name": "Event",
+                      "span": {
+                        "col": 16,
+                        "end": 1831,
+                        "line": 48,
+                        "start": 1826
+                      }
+                    },
+                    "id": 156,
+                    "span": {
+                      "col": 16,
+                      "end": 1877,
+                      "line": 48,
+                      "start": 1826
+                    }
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "e": "str",
+                    "id": 161,
+                    "span": {
+                      "col": 69,
+                      "end": 1885,
+                      "line": 48,
+                      "start": 1879
+                    },
+                    "value": "body"
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "e": "str",
+                    "id": 162,
+                    "span": {
+                      "col": 77,
+                      "end": 1892,
+                      "line": 48,
+                      "start": 1887
+                    },
+                    "value": "sig"
+                  }
+                },
+                {
+                  "name": {
+                    "name": "signatures",
+                    "span": {
+                      "col": 84,
+                      "end": 1904,
+                      "line": 48,
+                      "start": 1894
+                    }
+                  },
+                  "value": {
+                    "args": [
+                      {
+                        "name": {
+                          "name": "valid",
+                          "span": {
+                            "col": 106,
+                            "end": 1921,
+                            "line": 48,
+                            "start": 1916
+                          }
+                        },
+                        "value": {
+                          "e": "list",
+                          "id": 165,
+                          "items": [
+                            {
+                              "e": "bool",
+                              "id": 166,
+                              "span": {
+                                "col": 113,
+                                "end": 1927,
+                                "line": 48,
+                                "start": 1923
+                              },
+                              "value": true
+                            }
+                          ],
+                          "span": {
+                            "col": 112,
+                            "end": 1928,
+                            "line": 48,
+                            "start": 1922
+                          }
+                        }
+                      }
+                    ],
+                    "e": "call",
+                    "func": {
+                      "e": "name",
+                      "id": 164,
+                      "name": "Signatures",
+                      "span": {
+                        "col": 95,
+                        "end": 1915,
+                        "line": 48,
+                        "start": 1905
+                      }
+                    },
+                    "id": 163,
+                    "span": {
+                      "col": 95,
+                      "end": 1929,
+                      "line": 48,
+                      "start": 1905
+                    }
+                  }
+                },
+                {
+                  "name": {
+                    "name": "seen",
+                    "span": {
+                      "col": 121,
+                      "end": 1935,
+                      "line": 48,
+                      "start": 1931
+                    }
+                  },
+                  "value": {
+                    "args": [
+                      {
+                        "name": {
+                          "name": "seen",
+                          "span": {
+                            "col": 137,
+                            "end": 1951,
+                            "line": 48,
+                            "start": 1947
+                          }
+                        },
+                        "value": {
+                          "e": "set",
+                          "id": 169,
+                          "items": [
+                            {
+                              "e": "str",
+                              "id": 170,
+                              "span": {
+                                "col": 143,
+                                "end": 1957,
+                                "line": 48,
+                                "start": 1953
+                              },
+                              "value": "e1"
+                            }
+                          ],
+                          "span": {
+                            "col": 142,
+                            "end": 1958,
+                            "line": 48,
+                            "start": 1952
+                          }
+                        }
+                      }
+                    ],
+                    "e": "call",
+                    "func": {
+                      "e": "name",
+                      "id": 168,
+                      "name": "SeenEvents",
+                      "span": {
+                        "col": 126,
+                        "end": 1946,
+                        "line": 48,
+                        "start": 1936
+                      }
+                    },
+                    "id": 167,
+                    "span": {
+                      "col": 126,
+                      "end": 1959,
+                      "line": 48,
+                      "start": 1936
+                    }
+                  }
+                }
+              ],
+              "e": "call",
+              "func": {
+                "e": "name",
+                "id": 155,
+                "name": "handle",
+                "span": {
+                  "col": 9,
+                  "end": 1825,
+                  "line": 48,
+                  "start": 1819
+                }
+              },
+              "id": 154,
+              "span": {
+                "col": 9,
+                "end": 1960,
+                "line": 48,
+                "start": 1819
+              }
+            },
+            "id": 153,
+            "rest": [
+              [
+                "eq",
+                {
+                  "e": "str",
+                  "id": 171,
+                  "span": {
+                    "col": 154,
+                    "end": 1975,
+                    "line": 48,
+                    "start": 1964
+                  },
+                  "value": "duplicate"
+                }
+              ]
+            ],
+            "span": {
+              "col": 9,
+              "end": 1975,
+              "line": 48,
+              "start": 1819
+            }
+          },
+          "raises": null,
+          "span": {
+            "col": 9,
+            "end": 1975,
+            "line": 48,
+            "start": 1819
+          }
+        }
+      ],
+      "name": {
+        "name": "handle",
+        "span": {
+          "col": 4,
+          "end": 666,
+          "line": 32,
+          "start": 660
+        }
+      },
+      "on_raise": [
+        {
+          "e": "compare",
+          "first": {
+            "e": "attr",
+            "id": 118,
+            "name": {
+              "name": "calls",
+              "span": {
+                "col": 22,
+                "end": 1503,
+                "line": 44,
+                "start": 1498
+              }
+            },
+            "obj": {
+              "e": "attr",
+              "id": 119,
+              "name": {
+                "name": "record",
+                "span": {
+                  "col": 15,
+                  "end": 1497,
+                  "line": 44,
+                  "start": 1491
+                }
+              },
+              "obj": {
+                "e": "name",
+                "id": 120,
+                "name": "audit",
+                "span": {
+                  "col": 9,
+                  "end": 1490,
+                  "line": 44,
+                  "start": 1485
+                }
+              },
+              "span": {
+                "col": 9,
+                "end": 1497,
+                "line": 44,
+                "start": 1485
+              }
+            },
+            "span": {
+              "col": 9,
+              "end": 1503,
+              "line": 44,
+              "start": 1485
+            }
+          },
+          "id": 117,
+          "rest": [
+            [
+              "eq",
+              {
+                "e": "list",
+                "id": 121,
+                "items": [
+                  {
+                    "e": "f_str",
+                    "id": 122,
+                    "parts": [
+                      {
+                        "p": "lit",
+                        "text": "rejected:"
+                      },
+                      {
+                        "expr": {
+                          "e": "attr",
+                          "id": 123,
+                          "name": {
+                            "name": "id",
+                            "span": {
+                              "col": 50,
+                              "end": 1528,
+                              "line": 44,
+                              "start": 1526
+                            }
+                          },
+                          "obj": {
+                            "e": "name",
+                            "id": 124,
+                            "name": "event",
+                            "span": {
+                              "col": 44,
+                              "end": 1525,
+                              "line": 44,
+                              "start": 1520
+                            }
+                          },
+                          "span": {
+                            "col": 44,
+                            "end": 1528,
+                            "line": 44,
+                            "start": 1520
+                          }
+                        },
+                        "p": "expr"
+                      }
+                    ],
+                    "span": {
+                      "col": 32,
+                      "end": 1530,
+                      "line": 44,
+                      "start": 1508
+                    }
+                  }
+                ],
+                "span": {
+                  "col": 31,
+                  "end": 1531,
+                  "line": 44,
+                  "start": 1507
+                }
+              }
+            ]
+          ],
+          "span": {
+            "col": 9,
+            "end": 1531,
+            "line": 44,
+            "start": 1485
+          }
+        }
+      ],
+      "params": [
+        {
+          "mutable": false,
+          "name": {
+            "name": "event",
+            "span": {
+              "col": 11,
+              "end": 672,
+              "line": 32,
+              "start": 667
+            }
+          },
+          "span": {
+            "col": 11,
+            "end": 679,
+            "line": 32,
+            "start": 667
+          },
+          "ty": {
+            "args": [],
+            "name": {
+              "name": "Event",
+              "span": {
+                "col": 18,
+                "end": 679,
+                "line": 32,
+                "start": 674
+              }
+            },
+            "span": {
+              "col": 18,
+              "end": 679,
+              "line": 32,
+              "start": 674
+            },
+            "t": "named"
+          }
+        },
+        {
+          "mutable": false,
+          "name": {
+            "name": "body",
+            "span": {
+              "col": 25,
+              "end": 685,
+              "line": 32,
+              "start": 681
+            }
+          },
+          "span": {
+            "col": 25,
+            "end": 690,
+            "line": 32,
+            "start": 681
+          },
+          "ty": {
+            "args": [],
+            "name": {
+              "name": "str",
+              "span": {
+                "col": 31,
+                "end": 690,
+                "line": 32,
+                "start": 687
+              }
+            },
+            "span": {
+              "col": 31,
+              "end": 690,
+              "line": 32,
+              "start": 687
+            },
+            "t": "named"
+          }
+        },
+        {
+          "mutable": false,
+          "name": {
+            "name": "signature",
+            "span": {
+              "col": 36,
+              "end": 701,
+              "line": 32,
+              "start": 692
+            }
+          },
+          "span": {
+            "col": 36,
+            "end": 706,
+            "line": 32,
+            "start": 692
+          },
+          "ty": {
+            "args": [],
+            "name": {
+              "name": "str",
+              "span": {
+                "col": 47,
+                "end": 706,
+                "line": 32,
+                "start": 703
+              }
+            },
+            "span": {
+              "col": 47,
+              "end": 706,
+              "line": 32,
+              "start": 703
+            },
+            "t": "named"
+          }
+        },
+        {
+          "mutable": false,
+          "name": {
+            "name": "signatures",
+            "span": {
+              "col": 52,
+              "end": 718,
+              "line": 32,
+              "start": 708
+            }
+          },
+          "span": {
+            "col": 52,
+            "end": 730,
+            "line": 32,
+            "start": 708
+          },
+          "ty": {
+            "args": [],
+            "name": {
+              "name": "Signatures",
+              "span": {
+                "col": 64,
+                "end": 730,
+                "line": 32,
+                "start": 720
+              }
+            },
+            "span": {
+              "col": 64,
+              "end": 730,
+              "line": 32,
+              "start": 720
+            },
+            "t": "named"
+          }
+        },
+        {
+          "mutable": false,
+          "name": {
+            "name": "seen",
+            "span": {
+              "col": 76,
+              "end": 736,
+              "line": 32,
+              "start": 732
+            }
+          },
+          "span": {
+            "col": 76,
+            "end": 748,
+            "line": 32,
+            "start": 732
+          },
+          "ty": {
+            "args": [],
+            "name": {
+              "name": "SeenEvents",
+              "span": {
+                "col": 82,
+                "end": 748,
+                "line": 32,
+                "start": 738
+              }
+            },
+            "span": {
+              "col": 82,
+              "end": 748,
+              "line": 32,
+              "start": 738
+            },
+            "t": "named"
+          }
+        },
+        {
+          "mutable": false,
+          "name": {
+            "name": "ledger",
+            "span": {
+              "col": 94,
+              "end": 756,
+              "line": 32,
+              "start": 750
+            }
+          },
+          "span": {
+            "col": 94,
+            "end": 764,
+            "line": 32,
+            "start": 750
+          },
+          "ty": {
+            "args": [],
+            "name": {
+              "name": "Ledger",
+              "span": {
+                "col": 102,
+                "end": 764,
+                "line": 32,
+                "start": 758
+              }
+            },
+            "span": {
+              "col": 102,
+              "end": 764,
+              "line": 32,
+              "start": 758
+            },
+            "t": "named"
+          }
+        },
+        {
+          "mutable": false,
+          "name": {
+            "name": "audit",
+            "span": {
+              "col": 110,
+              "end": 771,
+              "line": 32,
+              "start": 766
+            }
+          },
+          "span": {
+            "col": 110,
+            "end": 781,
+            "line": 32,
+            "start": 766
+          },
+          "ty": {
+            "args": [],
+            "name": {
+              "name": "AuditLog",
+              "span": {
+                "col": 117,
+                "end": 781,
+                "line": 32,
+                "start": 773
+              }
+            },
+            "span": {
+              "col": 117,
+              "end": 781,
+              "line": 32,
+              "start": 773
+            },
+            "t": "named"
+          }
+        }
+      ],
+      "raises": [
+        {
+          "span": {
+            "col": 9,
+            "end": 909,
+            "line": 35,
+            "start": 856
+          },
+          "variant": {
+            "name": "BadSignature",
+            "span": {
+              "col": 9,
+              "end": 868,
+              "line": 35,
+              "start": 856
+            }
+          },
+          "when": {
+            "e": "compare",
+            "first": {
+              "e": "attr",
+              "id": 23,
+              "name": {
+                "name": "returns",
+                "span": {
+                  "col": 44,
+                  "end": 898,
+                  "line": 35,
+                  "start": 891
+                }
+              },
+              "obj": {
+                "e": "attr",
+                "id": 24,
+                "name": {
+                  "name": "valid",
+                  "span": {
+                    "col": 38,
+                    "end": 890,
+                    "line": 35,
+                    "start": 885
+                  }
+                },
+                "obj": {
+                  "e": "name",
+                  "id": 25,
+                  "name": "signatures",
+                  "span": {
+                    "col": 27,
+                    "end": 884,
+                    "line": 35,
+                    "start": 874
+                  }
+                },
+                "span": {
+                  "col": 27,
+                  "end": 890,
+                  "line": 35,
+                  "start": 874
+                }
+              },
+              "span": {
+                "col": 27,
+                "end": 898,
+                "line": 35,
+                "start": 874
+              }
+            },
+            "id": 22,
+            "rest": [
+              [
+                "eq",
+                {
+                  "e": "list",
+                  "id": 26,
+                  "items": [
+                    {
+                      "e": "bool",
+                      "id": 27,
+                      "span": {
+                        "col": 56,
+                        "end": 908,
+                        "line": 35,
+                        "start": 903
+                      },
+                      "value": false
+                    }
+                  ],
+                  "span": {
+                    "col": 55,
+                    "end": 909,
+                    "line": 35,
+                    "start": 902
+                  }
+                }
+              ]
+            ],
+            "span": {
+              "col": 27,
+              "end": 909,
+              "line": 35,
+              "start": 874
+            }
+          }
+        }
+      ],
+      "requires": [],
+      "ret": {
+        "args": [],
+        "name": {
+          "name": "str",
+          "span": {
+            "col": 130,
+            "end": 789,
+            "line": 32,
+            "start": 786
+          }
+        },
+        "span": {
+          "col": 130,
+          "end": 789,
+          "line": 32,
+          "start": 786
+        },
+        "t": "named"
+      },
+      "span": {
+        "col": 1,
+        "end": 1975,
+        "line": 32,
+        "start": 657
+      }
+    }
+  },
+  "laws": [],
+  "module": "webhook",
+  "origins": {
+    "AuditLog": "webhook",
+    "BadSignature": "webhook",
+    "Event": "webhook",
+    "EventId": "webhook",
+    "EventKind": "webhook",
+    "Ledger": "webhook",
+    "SeenEvents": "webhook",
+    "Signatures": "webhook",
+    "WebhookError": "webhook",
+    "handle": "webhook"
+  },
+  "ports": {
+    "AuditLog": {
+      "audit": true,
+      "methods": [
+        {
+          "body": null,
+          "name": {
+            "name": "record",
+            "span": {
+              "col": 8,
+              "end": 644,
+              "line": 30,
+              "start": 638
+            }
+          },
+          "params": [
+            {
+              "mutable": false,
+              "name": {
+                "name": "line",
+                "span": {
+                  "col": 15,
+                  "end": 649,
+                  "line": 30,
+                  "start": 645
+                }
+              },
+              "span": {
+                "col": 15,
+                "end": 654,
+                "line": 30,
+                "start": 645
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "str",
+                  "span": {
+                    "col": 21,
+                    "end": 654,
+                    "line": 30,
+                    "start": 651
+                  }
+                },
+                "span": {
+                  "col": 21,
+                  "end": 654,
+                  "line": 30,
+                  "start": 651
+                },
+                "t": "named"
+              }
+            }
+          ],
+          "ret": null,
+          "span": {
+            "col": 5,
+            "end": 655,
+            "line": 30,
+            "start": 635
+          }
+        }
+      ],
+      "name": {
+        "name": "AuditLog",
+        "span": {
+          "col": 12,
+          "end": 629,
+          "line": 29,
+          "start": 621
+        }
+      },
+      "span": {
+        "col": 1,
+        "end": 655,
+        "line": 29,
+        "start": 610
+      },
+      "state": []
+    },
+    "Ledger": {
+      "audit": false,
+      "methods": [
+        {
+          "body": null,
+          "name": {
+            "name": "credit",
+            "span": {
+              "col": 8,
+              "end": 531,
+              "line": 26,
+              "start": 525
+            }
+          },
+          "params": [
+            {
+              "mutable": false,
+              "name": {
+                "name": "event_id",
+                "span": {
+                  "col": 15,
+                  "end": 540,
+                  "line": 26,
+                  "start": 532
+                }
+              },
+              "span": {
+                "col": 15,
+                "end": 549,
+                "line": 26,
+                "start": 532
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "col": 25,
+                    "end": 549,
+                    "line": 26,
+                    "start": 542
+                  }
+                },
+                "span": {
+                  "col": 25,
+                  "end": 549,
+                  "line": 26,
+                  "start": 542
+                },
+                "t": "named"
+              }
+            },
+            {
+              "mutable": false,
+              "name": {
+                "name": "amount",
+                "span": {
+                  "col": 34,
+                  "end": 557,
+                  "line": 26,
+                  "start": 551
+                }
+              },
+              "span": {
+                "col": 34,
+                "end": 562,
+                "line": 26,
+                "start": 551
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "col": 42,
+                    "end": 562,
+                    "line": 26,
+                    "start": 559
+                  }
+                },
+                "span": {
+                  "col": 42,
+                  "end": 562,
+                  "line": 26,
+                  "start": 559
+                },
+                "t": "named"
+              }
+            }
+          ],
+          "ret": null,
+          "span": {
+            "col": 5,
+            "end": 563,
+            "line": 26,
+            "start": 522
+          }
+        },
+        {
+          "body": null,
+          "name": {
+            "name": "debit",
+            "span": {
+              "col": 8,
+              "end": 576,
+              "line": 27,
+              "start": 571
+            }
+          },
+          "params": [
+            {
+              "mutable": false,
+              "name": {
+                "name": "event_id",
+                "span": {
+                  "col": 14,
+                  "end": 585,
+                  "line": 27,
+                  "start": 577
+                }
+              },
+              "span": {
+                "col": 14,
+                "end": 594,
+                "line": 27,
+                "start": 577
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "col": 24,
+                    "end": 594,
+                    "line": 27,
+                    "start": 587
+                  }
+                },
+                "span": {
+                  "col": 24,
+                  "end": 594,
+                  "line": 27,
+                  "start": 587
+                },
+                "t": "named"
+              }
+            },
+            {
+              "mutable": false,
+              "name": {
+                "name": "amount",
+                "span": {
+                  "col": 33,
+                  "end": 602,
+                  "line": 27,
+                  "start": 596
+                }
+              },
+              "span": {
+                "col": 33,
+                "end": 607,
+                "line": 27,
+                "start": 596
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "col": 41,
+                    "end": 607,
+                    "line": 27,
+                    "start": 604
+                  }
+                },
+                "span": {
+                  "col": 41,
+                  "end": 607,
+                  "line": 27,
+                  "start": 604
+                },
+                "t": "named"
+              }
+            }
+          ],
+          "ret": null,
+          "span": {
+            "col": 5,
+            "end": 608,
+            "line": 27,
+            "start": 568
+          }
+        }
+      ],
+      "name": {
+        "name": "Ledger",
+        "span": {
+          "col": 6,
+          "end": 516,
+          "line": 25,
+          "start": 510
+        }
+      },
+      "span": {
+        "col": 1,
+        "end": 608,
+        "line": 25,
+        "start": 505
+      },
+      "state": []
+    },
+    "SeenEvents": {
+      "audit": false,
+      "methods": [
+        {
+          "body": {
+            "span": {
+              "col": 9,
+              "end": 451,
+              "line": 21,
+              "start": 434
+            },
+            "stmts": [
+              {
+                "s": "return",
+                "span": {
+                  "col": 9,
+                  "end": 451,
+                  "line": 21,
+                  "start": 434
+                },
+                "value": {
+                  "e": "compare",
+                  "first": {
+                    "e": "name",
+                    "id": 16,
+                    "name": "id",
+                    "span": {
+                      "col": 16,
+                      "end": 443,
+                      "line": 21,
+                      "start": 441
+                    }
+                  },
+                  "id": 15,
+                  "rest": [
+                    [
+                      "in",
+                      {
+                        "e": "name",
+                        "id": 17,
+                        "name": "seen",
+                        "span": {
+                          "col": 22,
+                          "end": 451,
+                          "line": 21,
+                          "start": 447
+                        }
+                      }
+                    ]
+                  ],
+                  "span": {
+                    "col": 16,
+                    "end": 451,
+                    "line": 21,
+                    "start": 441
+                  }
+                }
+              }
+            ]
+          },
+          "name": {
+            "name": "contains",
+            "span": {
+              "col": 8,
+              "end": 403,
+              "line": 20,
+              "start": 395
+            }
+          },
+          "params": [
+            {
+              "mutable": false,
+              "name": {
+                "name": "id",
+                "span": {
+                  "col": 17,
+                  "end": 406,
+                  "line": 20,
+                  "start": 404
+                }
+              },
+              "span": {
+                "col": 17,
+                "end": 415,
+                "line": 20,
+                "start": 404
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "col": 21,
+                    "end": 415,
+                    "line": 20,
+                    "start": 408
+                  }
+                },
+                "span": {
+                  "col": 21,
+                  "end": 415,
+                  "line": 20,
+                  "start": 408
+                },
+                "t": "named"
+              }
+            }
+          ],
+          "ret": {
+            "args": [],
+            "name": {
+              "name": "bool",
+              "span": {
+                "col": 33,
+                "end": 424,
+                "line": 20,
+                "start": 420
+              }
+            },
+            "span": {
+              "col": 33,
+              "end": 424,
+              "line": 20,
+              "start": 420
+            },
+            "t": "named"
+          },
+          "span": {
+            "col": 5,
+            "end": 451,
+            "line": 20,
+            "start": 392
+          }
+        },
+        {
+          "body": {
+            "span": {
+              "col": 9,
+              "end": 503,
+              "line": 23,
+              "start": 485
+            },
+            "stmts": [
+              {
+                "s": "assign",
+                "span": {
+                  "col": 9,
+                  "end": 503,
+                  "line": 23,
+                  "start": 485
+                },
+                "target": {
+                  "name": "seen",
+                  "span": {
+                    "col": 9,
+                    "end": 489,
+                    "line": 23,
+                    "start": 485
+                  }
+                },
+                "value": {
+                  "e": "binary",
+                  "id": 18,
+                  "left": {
+                    "e": "name",
+                    "id": 19,
+                    "name": "seen",
+                    "span": {
+                      "col": 16,
+                      "end": 496,
+                      "line": 23,
+                      "start": 492
+                    }
+                  },
+                  "op": "bit_or",
+                  "right": {
+                    "e": "set",
+                    "id": 20,
+                    "items": [
+                      {
+                        "e": "name",
+                        "id": 21,
+                        "name": "id",
+                        "span": {
+                          "col": 24,
+                          "end": 502,
+                          "line": 23,
+                          "start": 500
+                        }
+                      }
+                    ],
+                    "span": {
+                      "col": 23,
+                      "end": 503,
+                      "line": 23,
+                      "start": 499
+                    }
+                  },
+                  "span": {
+                    "col": 16,
+                    "end": 503,
+                    "line": 23,
+                    "start": 492
+                  }
+                }
+              }
+            ]
+          },
+          "name": {
+            "name": "add",
+            "span": {
+              "col": 8,
+              "end": 462,
+              "line": 22,
+              "start": 459
+            }
+          },
+          "params": [
+            {
+              "mutable": false,
+              "name": {
+                "name": "id",
+                "span": {
+                  "col": 12,
+                  "end": 465,
+                  "line": 22,
+                  "start": 463
+                }
+              },
+              "span": {
+                "col": 12,
+                "end": 474,
+                "line": 22,
+                "start": 463
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "col": 16,
+                    "end": 474,
+                    "line": 22,
+                    "start": 467
+                  }
+                },
+                "span": {
+                  "col": 16,
+                  "end": 474,
+                  "line": 22,
+                  "start": 467
+                },
+                "t": "named"
+              }
+            }
+          ],
+          "ret": null,
+          "span": {
+            "col": 5,
+            "end": 503,
+            "line": 22,
+            "start": 456
+          }
+        }
+      ],
+      "name": {
+        "name": "SeenEvents",
+        "span": {
+          "col": 6,
+          "end": 357,
+          "line": 18,
+          "start": 347
+        }
+      },
+      "span": {
+        "col": 1,
+        "end": 503,
+        "line": 18,
+        "start": 342
+      },
+      "state": [
+        {
+          "init": null,
+          "name": {
+            "name": "seen",
+            "span": {
+              "col": 11,
+              "end": 373,
+              "line": 19,
+              "start": 369
+            }
+          },
+          "span": {
+            "col": 5,
+            "end": 387,
+            "line": 19,
+            "start": 363
+          },
+          "ty": {
+            "args": [
+              {
+                "args": [],
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "col": 21,
+                    "end": 386,
+                    "line": 19,
+                    "start": 379
+                  }
+                },
+                "span": {
+                  "col": 21,
+                  "end": 386,
+                  "line": 19,
+                  "start": 379
+                },
+                "t": "named"
+              }
+            ],
+            "name": {
+              "name": "set",
+              "span": {
+                "col": 17,
+                "end": 378,
+                "line": 19,
+                "start": 375
+              }
+            },
+            "span": {
+              "col": 17,
+              "end": 387,
+              "line": 19,
+              "start": 375
+            },
+            "t": "named"
+          }
+        }
+      ]
+    },
+    "Signatures": {
+      "audit": false,
+      "methods": [
+        {
+          "body": null,
+          "name": {
+            "name": "valid",
+            "span": {
+              "col": 8,
+              "end": 305,
+              "line": 16,
+              "start": 300
+            }
+          },
+          "params": [
+            {
+              "mutable": false,
+              "name": {
+                "name": "body",
+                "span": {
+                  "col": 14,
+                  "end": 310,
+                  "line": 16,
+                  "start": 306
+                }
+              },
+              "span": {
+                "col": 14,
+                "end": 315,
+                "line": 16,
+                "start": 306
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "str",
+                  "span": {
+                    "col": 20,
+                    "end": 315,
+                    "line": 16,
+                    "start": 312
+                  }
+                },
+                "span": {
+                  "col": 20,
+                  "end": 315,
+                  "line": 16,
+                  "start": 312
+                },
+                "t": "named"
+              }
+            },
+            {
+              "mutable": false,
+              "name": {
+                "name": "signature",
+                "span": {
+                  "col": 25,
+                  "end": 326,
+                  "line": 16,
+                  "start": 317
+                }
+              },
+              "span": {
+                "col": 25,
+                "end": 331,
+                "line": 16,
+                "start": 317
+              },
+              "ty": {
+                "args": [],
+                "name": {
+                  "name": "str",
+                  "span": {
+                    "col": 36,
+                    "end": 331,
+                    "line": 16,
+                    "start": 328
+                  }
+                },
+                "span": {
+                  "col": 36,
+                  "end": 331,
+                  "line": 16,
+                  "start": 328
+                },
+                "t": "named"
+              }
+            }
+          ],
+          "ret": {
+            "args": [],
+            "name": {
+              "name": "bool",
+              "span": {
+                "col": 44,
+                "end": 340,
+                "line": 16,
+                "start": 336
+              }
+            },
+            "span": {
+              "col": 44,
+              "end": 340,
+              "line": 16,
+              "start": 336
+            },
+            "t": "named"
+          },
+          "span": {
+            "col": 5,
+            "end": 340,
+            "line": 16,
+            "start": 297
+          }
+        }
+      ],
+      "name": {
+        "name": "Signatures",
+        "span": {
+          "col": 6,
+          "end": 291,
+          "line": 15,
+          "start": 281
+        }
+      },
+      "span": {
+        "col": 1,
+        "end": 340,
+        "line": 15,
+        "start": 276
+      },
+      "state": []
+    }
+  },
+  "source": {
+    "path": "contracts/webhook.writ",
+    "sha256": "a2d263088214a37b8886e60bd38620396c07ba09148eb39b9e2fea749064403e"
+  },
+  "types": {
+    "Event": {
+      "body": {
+        "fields": [
+          {
+            "name": {
+              "name": "id",
+              "span": {
+                "col": 5,
+                "end": 178,
+                "line": 8,
+                "start": 176
+              }
+            },
+            "span": {
+              "col": 5,
+              "end": 187,
+              "line": 8,
+              "start": 176
+            },
+            "ty": {
+              "args": [],
+              "name": {
+                "name": "EventId",
+                "span": {
+                  "col": 9,
+                  "end": 187,
+                  "line": 8,
+                  "start": 180
+                }
+              },
+              "span": {
+                "col": 9,
+                "end": 187,
+                "line": 8,
+                "start": 180
+              },
+              "t": "named"
+            }
+          },
+          {
+            "name": {
+              "name": "kind",
+              "span": {
+                "col": 5,
+                "end": 196,
+                "line": 9,
+                "start": 192
+              }
+            },
+            "span": {
+              "col": 5,
+              "end": 207,
+              "line": 9,
+              "start": 192
+            },
+            "ty": {
+              "args": [],
+              "name": {
+                "name": "EventKind",
+                "span": {
+                  "col": 11,
+                  "end": 207,
+                  "line": 9,
+                  "start": 198
+                }
+              },
+              "span": {
+                "col": 11,
+                "end": 207,
+                "line": 9,
+                "start": 198
+              },
+              "t": "named"
+            }
+          },
+          {
+            "name": {
+              "name": "amount",
+              "span": {
+                "col": 5,
+                "end": 218,
+                "line": 10,
+                "start": 212
+              }
+            },
+            "span": {
+              "col": 5,
+              "end": 237,
+              "line": 10,
+              "start": 212
+            },
+            "ty": {
+              "base": {
+                "args": [],
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "col": 13,
+                    "end": 223,
+                    "line": 10,
+                    "start": 220
+                  }
+                },
+                "span": {
+                  "col": 13,
+                  "end": 223,
+                  "line": 10,
+                  "start": 220
+                },
+                "t": "named"
+              },
+              "pred": {
+                "e": "compare",
+                "first": {
+                  "e": "name",
+                  "id": 13,
+                  "name": "it",
+                  "span": {
+                    "col": 23,
+                    "end": 232,
+                    "line": 10,
+                    "start": 230
+                  }
+                },
+                "id": 12,
+                "rest": [
+                  [
+                    "ge",
+                    {
+                      "e": "int",
+                      "id": 14,
+                      "span": {
+                        "col": 29,
+                        "end": 237,
+                        "line": 10,
+                        "start": 236
+                      },
+                      "value": "0"
+                    }
+                  ]
+                ],
+                "span": {
+                  "col": 23,
+                  "end": 237,
+                  "line": 10,
+                  "start": 230
+                }
+              },
+              "span": {
+                "col": 13,
+                "end": 237,
+                "line": 10,
+                "start": 220
+              },
+              "t": "refined"
+            }
+          }
+        ],
+        "invariant": null,
+        "kind": "record"
+      },
+      "name": {
+        "name": "Event",
+        "span": {
+          "col": 6,
+          "end": 170,
+          "line": 7,
+          "start": 165
+        }
+      },
+      "span": {
+        "col": 1,
+        "end": 237,
+        "line": 7,
+        "start": 160
+      }
+    },
+    "EventId": {
+      "body": {
+        "kind": "alias",
+        "ty": {
+          "base": {
+            "args": [],
+            "name": {
+              "name": "str",
+              "span": {
+                "col": 16,
+                "end": 61,
+                "line": 4,
+                "start": 58
+              }
+            },
+            "span": {
+              "col": 16,
+              "end": 61,
+              "line": 4,
+              "start": 58
+            },
+            "t": "named"
+          },
+          "pred": {
+            "e": "compare",
+            "first": {
+              "e": "int",
+              "id": 2,
+              "span": {
+                "col": 26,
+                "end": 69,
+                "line": 4,
+                "start": 68
+              },
+              "value": "1"
+            },
+            "id": 1,
+            "rest": [
+              [
+                "le",
+                {
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "e": "name",
+                        "id": 5,
+                        "name": "it",
+                        "span": {
+                          "col": 35,
+                          "end": 79,
+                          "line": 4,
+                          "start": 77
+                        }
+                      }
+                    }
+                  ],
+                  "e": "call",
+                  "func": {
+                    "e": "name",
+                    "id": 4,
+                    "name": "len",
+                    "span": {
+                      "col": 31,
+                      "end": 76,
+                      "line": 4,
+                      "start": 73
+                    }
+                  },
+                  "id": 3,
+                  "span": {
+                    "col": 31,
+                    "end": 80,
+                    "line": 4,
+                    "start": 73
+                  }
+                }
+              ],
+              [
+                "le",
+                {
+                  "e": "int",
+                  "id": 6,
+                  "span": {
+                    "col": 42,
+                    "end": 85,
+                    "line": 4,
+                    "start": 84
+                  },
+                  "value": "4"
+                }
+              ]
+            ],
+            "span": {
+              "col": 26,
+              "end": 85,
+              "line": 4,
+              "start": 68
+            }
+          },
+          "span": {
+            "col": 16,
+            "end": 85,
+            "line": 4,
+            "start": 58
+          },
+          "t": "refined"
+        }
+      },
+      "name": {
+        "name": "EventId",
+        "span": {
+          "col": 6,
+          "end": 55,
+          "line": 4,
+          "start": 48
+        }
+      },
+      "span": {
+        "col": 1,
+        "end": 85,
+        "line": 4,
+        "start": 43
+      }
+    },
+    "EventKind": {
+      "body": {
+        "kind": "alias",
+        "ty": {
+          "base": {
+            "args": [],
+            "name": {
+              "name": "str",
+              "span": {
+                "col": 18,
+                "end": 106,
+                "line": 5,
+                "start": 103
+              }
+            },
+            "span": {
+              "col": 18,
+              "end": 106,
+              "line": 5,
+              "start": 103
+            },
+            "t": "named"
+          },
+          "pred": {
+            "e": "compare",
+            "first": {
+              "e": "name",
+              "id": 8,
+              "name": "it",
+              "span": {
+                "col": 28,
+                "end": 115,
+                "line": 5,
+                "start": 113
+              }
+            },
+            "id": 7,
+            "rest": [
+              [
+                "in",
+                {
+                  "e": "set",
+                  "id": 9,
+                  "items": [
+                    {
+                      "e": "str",
+                      "id": 10,
+                      "span": {
+                        "col": 35,
+                        "end": 138,
+                        "line": 5,
+                        "start": 120
+                      },
+                      "value": "charge.succeeded"
+                    },
+                    {
+                      "e": "str",
+                      "id": 11,
+                      "span": {
+                        "col": 55,
+                        "end": 157,
+                        "line": 5,
+                        "start": 140
+                      },
+                      "value": "charge.refunded"
+                    }
+                  ],
+                  "span": {
+                    "col": 34,
+                    "end": 158,
+                    "line": 5,
+                    "start": 119
+                  }
+                }
+              ]
+            ],
+            "span": {
+              "col": 28,
+              "end": 158,
+              "line": 5,
+              "start": 113
+            }
+          },
+          "span": {
+            "col": 18,
+            "end": 158,
+            "line": 5,
+            "start": 103
+          },
+          "t": "refined"
+        }
+      },
+      "name": {
+        "name": "EventKind",
+        "span": {
+          "col": 6,
+          "end": 100,
+          "line": 5,
+          "start": 91
+        }
+      },
+      "span": {
+        "col": 1,
+        "end": 158,
+        "line": 5,
+        "start": 86
+      }
+    }
+  },
+  "variants": {
+    "BadSignature": "WebhookError"
+  },
+  "writ_ir": 1
+}
