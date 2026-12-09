@@ -1,0 +1,16 @@
+{
+  "name": "writ-node-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Node.js verification runtime for Writ contracts (TypeScript/JavaScript)",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "fast-check": "4.11.0"
+  }
+}
