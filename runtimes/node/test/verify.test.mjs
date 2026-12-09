@@ -65,6 +65,13 @@ function runCliFd3(args) {
 // 1. Golden Examples (seeds 0..4) & Timing Budget
 // ============================================================================
 
+test("acceptance runs against real committed IR snapshots", () => {
+  for (const name of ["slug", "ledger", "rate_limit", "webhook"]) {
+    const { usingRealSnapshot, irPath } = loadExampleIr(name);
+    assert.equal(usingRealSnapshot, true, `expected real IR snapshot for ${name}, loaded ${irPath}`);
+  }
+});
+
 test("golden example: slug/src/slug.ts passes with 0 violations at seeds 0..4", async () => {
   const { ir, root } = loadExampleIr("slug");
   for (let seed = 0; seed <= 4; seed++) {
