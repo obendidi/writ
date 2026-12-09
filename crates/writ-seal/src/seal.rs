@@ -164,6 +164,34 @@ fn read_contract(root: &Path, file: &ContractFile) -> Result<Vec<u8>, SealError>
 // ---------------------------------------------------------------------------------------------
 // Planning
 
+/// Characters that render as nothing or reorder text, so a contract can read differently from
+/// what its bytes say: control characters, zero-width and joiner characters, and bidirectional
+/// overrides and isolates.
+fn is_invisible_or_directional(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
+        | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}'
+        | '\u{3164}' | '\u{FEFF}' | '\u{FFA0}')
+        || (c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+}
+
+/// `(line, column, character)` of the first few invisible or direction-changing characters in a
+/// contract. `writ seal` shows these before the human approves.
+pub fn find_invisible_chars(text: &str) -> Vec<(usize, usize, char)> {
+    let mut found = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        for (j, c) in line.chars().enumerate() {
+            if is_invisible_or_directional(c) {
+                found.push((i + 1, j + 1, c));
+                if found.len() == 5 {
+                    return found;
+                }
+            }
+        }
+    }
+    found
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlanStatus {
@@ -280,6 +308,13 @@ pub fn plan_seal(
         let sha256 = sha256_hex(&content);
         let prev = previous.as_ref().and_then(|l| l.find(&file.path));
         let new_text = String::from_utf8_lossy(&content);
+        for (line, col, ch) in find_invisible_chars(&new_text) {
+            warnings.push(format!(
+                "{}:{line}:{col} contains U+{:04X}, which is invisible or changes text direction; \
+                 remove it before sealing",
+                file.path, ch as u32
+            ));
+        }
         let (status, diff, baseline_unavailable) = match prev {
             None => (
                 PlanStatus::New,
@@ -1010,6 +1045,42 @@ mod tests {
         fs::write(p.root().join("contracts/sub/a.writ"), "writ a\n").unwrap();
         let err = plan_seal(p.root(), &p.contracts(), &p.keys.allowed).unwrap_err();
         assert_eq!(err.code, Code::Lock);
+    }
+
+    #[test]
+    fn invisible_and_direction_changing_characters_are_flagged_in_the_plan() {
+        let p = Project::new();
+        p.write(
+            "ledger",
+            "writ ledger\n\nfn fee(x: int) -> int  # \u{202E}evil\n",
+        );
+        p.write(
+            "money",
+            "writ money\n\nlaw z:\n    forall a: str\n    a == \"a\u{200B}b\"\n",
+        );
+        p.write("clean", "writ clean\n");
+        let plan = p.plan();
+        let text = plan.warnings.join("\n");
+        assert!(
+            text.contains("contracts/ledger.writ:3:26 contains U+202E"),
+            "{text}"
+        );
+        assert!(
+            text.contains("contracts/money.writ:5:12 contains U+200B"),
+            "{text}"
+        );
+        assert!(!text.contains("clean.writ"), "{text}");
+        // Flagging is advice for the human: sealing still works.
+        assert!(plan.contracts.len() == 3);
+    }
+
+    #[test]
+    fn ordinary_unicode_text_is_not_flagged() {
+        assert!(
+            find_invisible_chars("writ x\n# caf\u{e9} \u{1F600} \u{4e2d}\u{6587}\n\tx\r\n")
+                .is_empty()
+        );
+        assert_eq!(find_invisible_chars("a\u{7}b").len(), 1);
     }
 
     #[test]

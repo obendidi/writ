@@ -32,7 +32,8 @@ pub use lock::{
 pub use seal::{
     ContractFile, ContractState, ContractStatus, PlanStatus, PlannedContract, RemovedContract,
     SEALED_DIR, SealOptions, SealPlan, SealReport, SignatureState, check_drift, discover_contracts,
-    plan_seal, read_sealed_copy, seal, sealed_copy_path, verify_lock_signature, verify_seal,
+    find_invisible_chars, plan_seal, read_sealed_copy, seal, sealed_copy_path,
+    verify_lock_signature, verify_seal,
 };
 pub use ssh::{
     SigningKey, allowed_signers_line, public_key, resolve_principal, resolve_signing_key,
