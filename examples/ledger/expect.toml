@@ -4,7 +4,7 @@ lang = "python"
 codes = ["V_NOT_TRANSACTIONAL"]
 [bugs."bugs/mutates_input.py"]
 lang = "python"
-codes = ["V_INPUT_MUTATED", "V_ALIASED"]
+codes = ["V_INPUT_MUTATED"]
 [bugs."bugs/rounds_fee_up.py"]
 lang = "python"
 codes = ["V_ENSURES", "V_EXAMPLE"]

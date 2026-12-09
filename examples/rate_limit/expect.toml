@@ -3,7 +3,7 @@ lang = "python"
 codes = ["V_ENSURES", "V_EXAMPLE"]
 [bugs."bugs/mutates_hits.py"]
 lang = "python"
-codes = ["V_INPUT_MUTATED", "V_ALIASED"]
+codes = ["V_INPUT_MUTATED"]
 [bugs."bugs/records_denied_hits.py"]
 lang = "python"
 codes = ["V_ENSURES"]

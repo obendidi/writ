@@ -91,16 +91,19 @@ The runtime writes exactly one line to the result fd and closes it:
       "cases": 200,
       "discarded": 3,
       "duration_ms": 812,
-      "violations": []
+      "violations": [],
+      "warnings": []
     }
   ],
-  "laws": [{"name": "slugify_is_idempotent", "status": "pass", "cases": 200, "discarded": 0, "violations": []}],
+  "laws": [{"name": "slugify_is_idempotent", "status": "pass", "cases": 200, "discarded": 0, "violations": [], "warnings": []}],
   "errors": [],
   "lint": null,
   "gaps": null
 }
 ```
 
+- `warnings`: `{"code", "message"}` entries that do not fail the run, e.g. `W_LAW_VACUOUS` (every case
+  discarded) or `W_REQUIRES_RESTRICTIVE`. A function or law with only warnings has status `pass`.
 - `status`: `pass`, `fail` (one or more violations), or `error` (could not run: missing function, import
   error, contract evaluation error).
 - `errors`: problems not tied to one case: `{"code": "E_IMPORT" | "E_MISSING_FN" | "E_EVAL" | "E_RUNTIME", "message", "detail"}`.

@@ -209,12 +209,14 @@ Even a function with no clauses is checked for:
 | `V_CRASH` | No uncaught exception other than declared errors, on any input that satisfies `requires` and refinements. |
 | `V_SHAPE` | The result has the declared type and satisfies its refinements. |
 | `V_INPUT_MUTATED` | Arguments are unchanged after the call, unless the parameter is `mut`. |
-| `V_ALIASED` | The result shares no mutable object (list, dict, set, record) with any argument. |
 | `V_NONDETERMINISTIC` | Same inputs and port responses give the same result, error, and port calls. |
 | `V_EFFECT_UNDECLARED` | Only ports listed in `effects` are called. |
 | `V_AMBIENT` | No file, network, subprocess, environment, clock, or randomness access. |
 | `V_NOT_TRANSACTIONAL` | When the function raises, no sink method of a non-audit port was called and every non-audit model port's state is unchanged. Source calls and state reads are allowed. |
 | `V_TIMEOUT` | Each call finishes within the configured time budget. |
+
+The result may share unchanged structure with the arguments (the immutable-update style of `{**old, k: v}`
+or `{...old, k: v}`); only mutating an argument is a violation.
 
 Contract clauses add `V_REQUIRES_UNSATISFIABLE` (generation found no input), `V_ENSURES`, `V_ON_RAISE`,
 `V_EXAMPLE`, `V_RAISE_EXPECTED`, `V_RAISE_UNEXPECTED`, and `V_LAW`.
@@ -285,6 +287,10 @@ accumulator; `scan(step, init, xs)` returns the list of accumulators after each 
 is empty). The first argument of `fold`/`scan` must name a two-parameter `def` (`E_FOLD_STEP`).
 Methods: on `str`: `lower upper strip startswith endswith split join replace find isdigit isalpha`; on
 maps: `keys values items get`; on lists: `index count`.
+
+Inside f-strings, strings interpolate without quotes, ints and floats as Python prints them, and every
+other value as its Writ literal (`true`, `false`, `none`, `[1, 2]`, `Transfer(src="a", ...)`), identically
+in every runtime.
 
 Special names: `result` (in `ensures`), `error` (in `on raise`), `it` (in `where`), `prev` (in a source
 method's return refinement), `old(x)` (pre-call value of a `mut` parameter or a model port's state).

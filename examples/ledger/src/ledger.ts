@@ -2,8 +2,10 @@ type Transfer = { src: string; dst: string; amount: number; feeBps: number };
 type Events = { emit(line: string): void };
 
 class LedgerError extends Error {
-  constructor(public code: string) {
+  code: string;
+  constructor(code: string) {
     super(code);
+    this.code = code;
   }
 }
 
