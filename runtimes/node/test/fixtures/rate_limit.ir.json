@@ -1,0 +1,3145 @@
+{
+  "writ_ir": 1,
+  "module": "rate_limit",
+  "source": {
+    "path": "contracts/rate_limit.writ",
+    "sha256": "cb9a5656cf144134fff9cb946ce03e8f7d9c9e4386ca9f6fbdbe17f2d5f6ffd3"
+  },
+  "binds": [
+    {
+      "lang": "python",
+      "path": "src/rate_limit.py",
+      "naming": "verbatim",
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 2,
+        "col": 1
+      }
+    },
+    {
+      "lang": "typescript",
+      "path": "src/rate_limit.ts",
+      "naming": "camel",
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 3,
+        "col": 1
+      }
+    }
+  ],
+  "types": {
+    "Key": {
+      "name": {
+        "name": "Key",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 5,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "alias",
+        "ty": {
+          "t": "refined",
+          "base": {
+            "t": "named",
+            "name": {
+              "name": "str",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "pred": {
+            "id": 6,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 1,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "int",
+              "value": "1"
+            },
+            "rest": [
+              [
+                "le",
+                {
+                  "id": 4,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "call",
+                  "func": {
+                    "id": 2,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "len"
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "id": 3,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "it"
+                      }
+                    }
+                  ]
+                }
+              ],
+              [
+                "le",
+                {
+                  "id": 5,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "3"
+                }
+              ]
+            ]
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 5,
+            "col": 1
+          }
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 5,
+        "col": 1
+      }
+    },
+    "Millis": {
+      "name": {
+        "name": "Millis",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 6,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "alias",
+        "ty": {
+          "t": "refined",
+          "base": {
+            "t": "named",
+            "name": {
+              "name": "int",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "pred": {
+            "id": 10,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 7,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "int",
+              "value": "0"
+            },
+            "rest": [
+              [
+                "le",
+                {
+                  "id": 8,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "it"
+                }
+              ],
+              [
+                "le",
+                {
+                  "id": 9,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "100000"
+                }
+              ]
+            ]
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 6,
+            "col": 1
+          }
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 6,
+        "col": 1
+      }
+    },
+    "Limiter": {
+      "name": {
+        "name": "Limiter",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 9,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "record",
+        "fields": [
+          {
+            "name": {
+              "name": "limit",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 10,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "refined",
+              "base": {
+                "t": "named",
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "pred": {
+                "id": 14,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "compare",
+                "first": {
+                  "id": 11,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "1"
+                },
+                "rest": [
+                  [
+                    "le",
+                    {
+                      "id": 12,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "it"
+                    }
+                  ],
+                  [
+                    "le",
+                    {
+                      "id": 13,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "int",
+                      "value": "4"
+                    }
+                  ]
+                ]
+              },
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 10,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 10,
+              "col": 1
+            }
+          },
+          {
+            "name": {
+              "name": "window_ms",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 11,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "refined",
+              "base": {
+                "t": "named",
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "pred": {
+                "id": 18,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "compare",
+                "first": {
+                  "id": 15,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "1"
+                },
+                "rest": [
+                  [
+                    "le",
+                    {
+                      "id": 16,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "it"
+                    }
+                  ],
+                  [
+                    "le",
+                    {
+                      "id": 17,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "int",
+                      "value": "1000"
+                    }
+                  ]
+                ]
+              },
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 11,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 11,
+              "col": 1
+            }
+          },
+          {
+            "name": {
+              "name": "hits",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 12,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "named",
+              "name": {
+                "name": "map",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "args": [
+                {
+                  "t": "named",
+                  "name": {
+                    "name": "Key",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  },
+                  "args": [],
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                {
+                  "t": "named",
+                  "name": {
+                    "name": "list",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  },
+                  "args": [
+                    {
+                      "t": "named",
+                      "name": {
+                        "name": "Millis",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      },
+                      "args": [],
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      }
+                    }
+                  ],
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                }
+              ],
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 12,
+              "col": 1
+            }
+          }
+        ],
+        "invariant": null
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 9,
+        "col": 1
+      }
+    }
+  },
+  "enums": {},
+  "variants": {},
+  "ports": {},
+  "defs": {
+    "recent": {
+      "name": {
+        "name": "recent",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 15,
+          "col": 1
+        }
+      },
+      "params": [
+        {
+          "name": {
+            "name": "limiter",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Limiter",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "key",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Key",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "now",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Millis",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        }
+      ],
+      "ret": {
+        "t": "named",
+        "name": {
+          "name": "list",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        "args": [
+          {
+            "t": "named",
+            "name": {
+              "name": "Millis",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          }
+        ],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 1,
+          "col": 1
+        }
+      },
+      "body": {
+        "stmts": [
+          {
+            "s": "return",
+            "value": {
+              "id": 32,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 16,
+                "col": 1
+              },
+              "e": "comp",
+              "kind": "list",
+              "elt": {
+                "id": 19,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "t"
+              },
+              "value": null,
+              "clauses": [
+                {
+                  "target": {
+                    "k": "name",
+                    "name": {
+                      "name": "t",
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      }
+                    }
+                  },
+                  "iter": {
+                    "id": 25,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 22,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "attr",
+                      "obj": {
+                        "id": 21,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 20,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "limiter"
+                        },
+                        "name": {
+                          "name": "hits",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      },
+                      "name": {
+                        "name": "get",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    },
+                    "args": [
+                      {
+                        "name": null,
+                        "value": {
+                          "id": 23,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "key"
+                        }
+                      },
+                      {
+                        "name": null,
+                        "value": {
+                          "id": 24,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "list",
+                          "items": []
+                        }
+                      }
+                    ]
+                  },
+                  "conds": [
+                    {
+                      "id": 31,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "compare",
+                      "first": {
+                        "id": 28,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "binary",
+                        "op": "sub",
+                        "left": {
+                          "id": 26,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "now"
+                        },
+                        "right": {
+                          "id": 27,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "t"
+                        }
+                      },
+                      "rest": [
+                        [
+                          "lt",
+                          {
+                            "id": 30,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "attr",
+                            "obj": {
+                              "id": 29,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "limiter"
+                            },
+                            "name": {
+                              "name": "window_ms",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            }
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 16,
+              "col": 1
+            }
+          }
+        ],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 16,
+          "col": 1
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 15,
+        "col": 1
+      }
+    }
+  },
+  "fns": {
+    "allow": {
+      "name": {
+        "name": "allow",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 18,
+          "col": 1
+        }
+      },
+      "params": [
+        {
+          "name": {
+            "name": "limiter",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Limiter",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "key",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Key",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "now",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Millis",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        }
+      ],
+      "ret": {
+        "t": "tuple",
+        "items": [
+          {
+            "t": "named",
+            "name": {
+              "name": "bool",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          {
+            "t": "named",
+            "name": {
+              "name": "Limiter",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          }
+        ],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 1,
+          "col": 1
+        }
+      },
+      "effects": [],
+      "requires": [
+        {
+          "id": 43,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 20,
+            "col": 1
+          },
+          "e": "call",
+          "func": {
+            "id": 33,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "name",
+            "name": "all"
+          },
+          "args": [
+            {
+              "name": null,
+              "value": {
+                "id": 42,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "comp",
+                "kind": "gen",
+                "elt": {
+                  "id": 36,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "compare",
+                  "first": {
+                    "id": 34,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "t"
+                  },
+                  "rest": [
+                    [
+                      "le",
+                      {
+                        "id": 35,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "now"
+                      }
+                    ]
+                  ]
+                },
+                "value": null,
+                "clauses": [
+                  {
+                    "target": {
+                      "k": "name",
+                      "name": {
+                        "name": "ts",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    },
+                    "iter": {
+                      "id": 40,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 39,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 38,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "attr",
+                          "obj": {
+                            "id": 37,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "limiter"
+                          },
+                          "name": {
+                            "name": "hits",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        },
+                        "name": {
+                          "name": "values",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      },
+                      "args": []
+                    },
+                    "conds": []
+                  },
+                  {
+                    "target": {
+                      "k": "name",
+                      "name": {
+                        "name": "t",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    },
+                    "iter": {
+                      "id": 41,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "ts"
+                    },
+                    "conds": []
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "raises": [],
+      "ensures": [
+        {
+          "id": 57,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 22,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 46,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "index",
+            "obj": {
+              "id": 44,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "result"
+            },
+            "index": {
+              "id": 45,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "int",
+              "value": "0"
+            }
+          },
+          "rest": [
+            [
+              "eq",
+              {
+                "id": 56,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "compare",
+                "first": {
+                  "id": 53,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "call",
+                  "func": {
+                    "id": 47,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "len"
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "id": 52,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "call",
+                        "func": {
+                          "id": 48,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "recent"
+                        },
+                        "args": [
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 49,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "limiter"
+                            }
+                          },
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 50,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "key"
+                            }
+                          },
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 51,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "now"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "rest": [
+                  [
+                    "lt",
+                    {
+                      "id": 55,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "attr",
+                      "obj": {
+                        "id": 54,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "limiter"
+                      },
+                      "name": {
+                        "name": "limit",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    }
+                  ]
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": 72,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 23,
+            "col": 1
+          },
+          "e": "binary",
+          "op": "and",
+          "left": {
+            "id": 64,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 61,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "attr",
+              "obj": {
+                "id": 60,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "index",
+                "obj": {
+                  "id": 58,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "result"
+                },
+                "index": {
+                  "id": 59,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "1"
+                }
+              },
+              "name": {
+                "name": "limit",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 63,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 62,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "limiter"
+                  },
+                  "name": {
+                    "name": "limit",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                }
+              ]
+            ]
+          },
+          "right": {
+            "id": 71,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 68,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "attr",
+              "obj": {
+                "id": 67,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "index",
+                "obj": {
+                  "id": 65,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "result"
+                },
+                "index": {
+                  "id": 66,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "1"
+                }
+              },
+              "name": {
+                "name": "window_ms",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 70,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 69,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "limiter"
+                  },
+                  "name": {
+                    "name": "window_ms",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "id": 97,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 24,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 79,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "call",
+            "func": {
+              "id": 73,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "recent"
+            },
+            "args": [
+              {
+                "name": null,
+                "value": {
+                  "id": 76,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "index",
+                  "obj": {
+                    "id": 74,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "result"
+                  },
+                  "index": {
+                    "id": 75,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "int",
+                    "value": "1"
+                  }
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "id": 77,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "key"
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "id": 78,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "now"
+                }
+              }
+            ]
+          },
+          "rest": [
+            [
+              "eq",
+              {
+                "id": 96,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "if_else",
+                "cond": {
+                  "id": 82,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "index",
+                  "obj": {
+                    "id": 80,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "result"
+                  },
+                  "index": {
+                    "id": 81,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "int",
+                    "value": "0"
+                  }
+                },
+                "then": {
+                  "id": 90,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "binary",
+                  "op": "add",
+                  "left": {
+                    "id": 87,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 83,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "recent"
+                    },
+                    "args": [
+                      {
+                        "name": null,
+                        "value": {
+                          "id": 84,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "limiter"
+                        }
+                      },
+                      {
+                        "name": null,
+                        "value": {
+                          "id": 85,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "key"
+                        }
+                      },
+                      {
+                        "name": null,
+                        "value": {
+                          "id": 86,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "now"
+                        }
+                      }
+                    ]
+                  },
+                  "right": {
+                    "id": 89,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "list",
+                    "items": [
+                      {
+                        "id": 88,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "now"
+                      }
+                    ]
+                  }
+                },
+                "otherwise": {
+                  "id": 95,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "call",
+                  "func": {
+                    "id": 91,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "recent"
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "id": 92,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "limiter"
+                      }
+                    },
+                    {
+                      "name": null,
+                      "value": {
+                        "id": 93,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "key"
+                      }
+                    },
+                    {
+                      "name": null,
+                      "value": {
+                        "id": 94,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "now"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          ]
+        },
+        {
+          "id": 120,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 25,
+            "col": 1
+          },
+          "e": "call",
+          "func": {
+            "id": 98,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "name",
+            "name": "all"
+          },
+          "args": [
+            {
+              "name": null,
+              "value": {
+                "id": 119,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "comp",
+                "kind": "gen",
+                "elt": {
+                  "id": 111,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "compare",
+                  "first": {
+                    "id": 105,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 99,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "recent"
+                    },
+                    "args": [
+                      {
+                        "name": null,
+                        "value": {
+                          "id": 102,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "index",
+                          "obj": {
+                            "id": 100,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "result"
+                          },
+                          "index": {
+                            "id": 101,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "1"
+                          }
+                        }
+                      },
+                      {
+                        "name": null,
+                        "value": {
+                          "id": 103,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "k"
+                        }
+                      },
+                      {
+                        "name": null,
+                        "value": {
+                          "id": 104,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "now"
+                        }
+                      }
+                    ]
+                  },
+                  "rest": [
+                    [
+                      "eq",
+                      {
+                        "id": 110,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "call",
+                        "func": {
+                          "id": 106,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "recent"
+                        },
+                        "args": [
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 107,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "limiter"
+                            }
+                          },
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 108,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "k"
+                            }
+                          },
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 109,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "now"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                },
+                "value": null,
+                "clauses": [
+                  {
+                    "target": {
+                      "k": "name",
+                      "name": {
+                        "name": "k",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    },
+                    "iter": {
+                      "id": 115,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 114,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 113,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "attr",
+                          "obj": {
+                            "id": 112,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "limiter"
+                          },
+                          "name": {
+                            "name": "hits",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        },
+                        "name": {
+                          "name": "keys",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      },
+                      "args": []
+                    },
+                    "conds": [
+                      {
+                        "id": 118,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "compare",
+                        "first": {
+                          "id": 116,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "k"
+                        },
+                        "rest": [
+                          [
+                            "ne",
+                            {
+                              "id": 117,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "key"
+                            }
+                          ]
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "on_raise": [],
+      "examples": [
+        {
+          "expr": {
+            "id": 140,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 27,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 129,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 121,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "allow"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 126,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 122,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "Limiter"
+                    },
+                    "args": [
+                      {
+                        "name": {
+                          "name": "limit",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 123,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "int",
+                          "value": "1"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "window_ms",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 124,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "int",
+                          "value": "1000"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "hits",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 125,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "map",
+                          "entries": []
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "id": 127,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "a"
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "id": 128,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "int",
+                    "value": "0"
+                  }
+                }
+              ]
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 139,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "tuple",
+                  "items": [
+                    {
+                      "id": 130,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "bool",
+                      "value": true
+                    },
+                    {
+                      "id": 138,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 131,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "Limiter"
+                      },
+                      "args": [
+                        {
+                          "name": {
+                            "name": "limit",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 132,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "1"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "window_ms",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 133,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "1000"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "hits",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 137,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "map",
+                            "entries": [
+                              {
+                                "key": {
+                                  "id": 134,
+                                  "span": {
+                                    "start": 0,
+                                    "end": 0,
+                                    "line": 1,
+                                    "col": 1
+                                  },
+                                  "e": "str",
+                                  "value": "a"
+                                },
+                                "value": {
+                                  "id": 136,
+                                  "span": {
+                                    "start": 0,
+                                    "end": 0,
+                                    "line": 1,
+                                    "col": 1
+                                  },
+                                  "e": "list",
+                                  "items": [
+                                    {
+                                      "id": 135,
+                                      "span": {
+                                        "start": 0,
+                                        "end": 0,
+                                        "line": 1,
+                                        "col": 1
+                                      },
+                                      "e": "int",
+                                      "value": "0"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "raises": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 27,
+            "col": 1
+          }
+        },
+        {
+          "expr": {
+            "id": 156,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 28,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 154,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "index",
+              "obj": {
+                "id": 152,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "call",
+                "func": {
+                  "id": 141,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "allow"
+                },
+                "args": [
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 149,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 142,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "Limiter"
+                      },
+                      "args": [
+                        {
+                          "name": {
+                            "name": "limit",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 143,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "1"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "window_ms",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 144,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "1000"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "hits",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 148,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "map",
+                            "entries": [
+                              {
+                                "key": {
+                                  "id": 145,
+                                  "span": {
+                                    "start": 0,
+                                    "end": 0,
+                                    "line": 1,
+                                    "col": 1
+                                  },
+                                  "e": "str",
+                                  "value": "a"
+                                },
+                                "value": {
+                                  "id": 147,
+                                  "span": {
+                                    "start": 0,
+                                    "end": 0,
+                                    "line": 1,
+                                    "col": 1
+                                  },
+                                  "e": "list",
+                                  "items": [
+                                    {
+                                      "id": 146,
+                                      "span": {
+                                        "start": 0,
+                                        "end": 0,
+                                        "line": 1,
+                                        "col": 1
+                                      },
+                                      "e": "int",
+                                      "value": "0"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 150,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "str",
+                      "value": "a"
+                    }
+                  },
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 151,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "int",
+                      "value": "999"
+                    }
+                  }
+                ]
+              },
+              "index": {
+                "id": 153,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "int",
+                "value": "0"
+              }
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 155,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "bool",
+                  "value": false
+                }
+              ]
+            ]
+          },
+          "raises": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 28,
+            "col": 1
+          }
+        },
+        {
+          "expr": {
+            "id": 172,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 29,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 170,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "index",
+              "obj": {
+                "id": 168,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "call",
+                "func": {
+                  "id": 157,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "allow"
+                },
+                "args": [
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 165,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 158,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "Limiter"
+                      },
+                      "args": [
+                        {
+                          "name": {
+                            "name": "limit",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 159,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "1"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "window_ms",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 160,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "1000"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "hits",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 164,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "map",
+                            "entries": [
+                              {
+                                "key": {
+                                  "id": 161,
+                                  "span": {
+                                    "start": 0,
+                                    "end": 0,
+                                    "line": 1,
+                                    "col": 1
+                                  },
+                                  "e": "str",
+                                  "value": "a"
+                                },
+                                "value": {
+                                  "id": 163,
+                                  "span": {
+                                    "start": 0,
+                                    "end": 0,
+                                    "line": 1,
+                                    "col": 1
+                                  },
+                                  "e": "list",
+                                  "items": [
+                                    {
+                                      "id": 162,
+                                      "span": {
+                                        "start": 0,
+                                        "end": 0,
+                                        "line": 1,
+                                        "col": 1
+                                      },
+                                      "e": "int",
+                                      "value": "0"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 166,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "str",
+                      "value": "a"
+                    }
+                  },
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 167,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "int",
+                      "value": "1000"
+                    }
+                  }
+                ]
+              },
+              "index": {
+                "id": 169,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "int",
+                "value": "0"
+              }
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 171,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "bool",
+                  "value": true
+                }
+              ]
+            ]
+          },
+          "raises": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 29,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 18,
+        "col": 1
+      }
+    }
+  },
+  "laws": [],
+  "origins": {
+    "Key": "rate_limit",
+    "Millis": "rate_limit",
+    "Limiter": "rate_limit",
+    "recent": "rate_limit",
+    "allow": "rate_limit"
+  }
+}

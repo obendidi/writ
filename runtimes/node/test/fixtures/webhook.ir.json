@@ -1,0 +1,3841 @@
+{
+  "writ_ir": 1,
+  "module": "webhook",
+  "source": {
+    "path": "contracts/webhook.writ",
+    "sha256": "a2d263088214a37b8886e60bd38620396c07ba09148eb39b9e2fea749064403e"
+  },
+  "binds": [
+    {
+      "lang": "python",
+      "path": "src/webhook.py",
+      "naming": "verbatim",
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 2,
+        "col": 1
+      }
+    }
+  ],
+  "types": {
+    "EventId": {
+      "name": {
+        "name": "EventId",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 4,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "alias",
+        "ty": {
+          "t": "refined",
+          "base": {
+            "t": "named",
+            "name": {
+              "name": "str",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "pred": {
+            "id": 6,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 1,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "int",
+              "value": "1"
+            },
+            "rest": [
+              [
+                "le",
+                {
+                  "id": 4,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "call",
+                  "func": {
+                    "id": 2,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "len"
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "id": 3,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "it"
+                      }
+                    }
+                  ]
+                }
+              ],
+              [
+                "le",
+                {
+                  "id": 5,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "4"
+                }
+              ]
+            ]
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 4,
+            "col": 1
+          }
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 4,
+        "col": 1
+      }
+    },
+    "EventKind": {
+      "name": {
+        "name": "EventKind",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 5,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "alias",
+        "ty": {
+          "t": "refined",
+          "base": {
+            "t": "named",
+            "name": {
+              "name": "str",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "pred": {
+            "id": 11,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 7,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "it"
+            },
+            "rest": [
+              [
+                "in",
+                {
+                  "id": 10,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "set",
+                  "items": [
+                    {
+                      "id": 8,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "str",
+                      "value": "charge.succeeded"
+                    },
+                    {
+                      "id": 9,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "str",
+                      "value": "charge.refunded"
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 5,
+            "col": 1
+          }
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 5,
+        "col": 1
+      }
+    },
+    "Event": {
+      "name": {
+        "name": "Event",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 7,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "record",
+        "fields": [
+          {
+            "name": {
+              "name": "id",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 8,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "named",
+              "name": {
+                "name": "EventId",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "args": [],
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 8,
+              "col": 1
+            }
+          },
+          {
+            "name": {
+              "name": "kind",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 9,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "named",
+              "name": {
+                "name": "EventKind",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "args": [],
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 9,
+              "col": 1
+            }
+          },
+          {
+            "name": {
+              "name": "amount",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 10,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "refined",
+              "base": {
+                "t": "named",
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "pred": {
+                "id": 14,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "compare",
+                "first": {
+                  "id": 12,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "it"
+                },
+                "rest": [
+                  [
+                    "ge",
+                    {
+                      "id": 13,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "int",
+                      "value": "0"
+                    }
+                  ]
+                ]
+              },
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 10,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 10,
+              "col": 1
+            }
+          }
+        ],
+        "invariant": null
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 7,
+        "col": 1
+      }
+    }
+  },
+  "enums": {
+    "WebhookError": {
+      "name": {
+        "name": "WebhookError",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 12,
+          "col": 1
+        }
+      },
+      "variants": [
+        {
+          "name": {
+            "name": "BadSignature",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 13,
+              "col": 1
+            }
+          },
+          "fields": [],
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 13,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 12,
+        "col": 1
+      }
+    }
+  },
+  "variants": {
+    "BadSignature": "WebhookError"
+  },
+  "ports": {
+    "Signatures": {
+      "name": {
+        "name": "Signatures",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 15,
+          "col": 1
+        }
+      },
+      "audit": false,
+      "state": [],
+      "methods": [
+        {
+          "name": {
+            "name": "valid",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 16,
+              "col": 1
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "name": "body",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "str",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            {
+              "name": {
+                "name": "signature",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "str",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          ],
+          "ret": {
+            "t": "named",
+            "name": {
+              "name": "bool",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "body": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 16,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 15,
+        "col": 1
+      }
+    },
+    "SeenEvents": {
+      "name": {
+        "name": "SeenEvents",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 18,
+          "col": 1
+        }
+      },
+      "audit": false,
+      "state": [
+        {
+          "name": {
+            "name": "seen",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 19,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "set",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [
+              {
+                "t": "named",
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            ],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "init": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 19,
+            "col": 1
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": {
+            "name": "contains",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 20,
+              "col": 1
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "name": "id",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          ],
+          "ret": {
+            "t": "named",
+            "name": {
+              "name": "bool",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "body": {
+            "stmts": [
+              {
+                "s": "return",
+                "value": {
+                  "id": 17,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "compare",
+                  "first": {
+                    "id": 15,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "id"
+                  },
+                  "rest": [
+                    [
+                      "in",
+                      {
+                        "id": 16,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "seen"
+                      }
+                    ]
+                  ]
+                },
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 21,
+                  "col": 1
+                }
+              }
+            ],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 21,
+              "col": 1
+            }
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 20,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "add",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 22,
+              "col": 1
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "name": "id",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          ],
+          "ret": null,
+          "body": {
+            "stmts": [
+              {
+                "s": "assign",
+                "target": {
+                  "name": "seen",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 23,
+                    "col": 1
+                  }
+                },
+                "value": {
+                  "id": 21,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "binary",
+                  "op": "bit_or",
+                  "left": {
+                    "id": 18,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "seen"
+                  },
+                  "right": {
+                    "id": 20,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "set",
+                    "items": [
+                      {
+                        "id": 19,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "id"
+                      }
+                    ]
+                  }
+                },
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 23,
+                  "col": 1
+                }
+              }
+            ],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 23,
+              "col": 1
+            }
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 22,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 18,
+        "col": 1
+      }
+    },
+    "Ledger": {
+      "name": {
+        "name": "Ledger",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 25,
+          "col": 1
+        }
+      },
+      "audit": false,
+      "state": [],
+      "methods": [
+        {
+          "name": {
+            "name": "credit",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 26,
+              "col": 1
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "name": "event_id",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            {
+              "name": {
+                "name": "amount",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          ],
+          "ret": null,
+          "body": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 26,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "debit",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 27,
+              "col": 1
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "name": "event_id",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "EventId",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            {
+              "name": {
+                "name": "amount",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          ],
+          "ret": null,
+          "body": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 27,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 25,
+        "col": 1
+      }
+    },
+    "AuditLog": {
+      "name": {
+        "name": "AuditLog",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 29,
+          "col": 1
+        }
+      },
+      "audit": true,
+      "state": [],
+      "methods": [
+        {
+          "name": {
+            "name": "record",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 30,
+              "col": 1
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "name": "line",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "str",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          ],
+          "ret": null,
+          "body": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 30,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 29,
+        "col": 1
+      }
+    }
+  },
+  "defs": {},
+  "fns": {
+    "handle": {
+      "name": {
+        "name": "handle",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 32,
+          "col": 1
+        }
+      },
+      "params": [
+        {
+          "name": {
+            "name": "event",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Event",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "body",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "str",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "signature",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "str",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "signatures",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Signatures",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "seen",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "SeenEvents",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "ledger",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Ledger",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "audit",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "AuditLog",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        }
+      ],
+      "ret": {
+        "t": "named",
+        "name": {
+          "name": "str",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        "args": [],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 1,
+          "col": 1
+        }
+      },
+      "effects": [
+        {
+          "name": "signatures",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": "seen",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": "ledger",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": "audit",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        }
+      ],
+      "requires": [],
+      "raises": [
+        {
+          "variant": {
+            "name": "BadSignature",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 35,
+              "col": 1
+            }
+          },
+          "when": {
+            "id": 27,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 35,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 24,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "attr",
+              "obj": {
+                "id": 23,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "attr",
+                "obj": {
+                  "id": 22,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "signatures"
+                },
+                "name": {
+                  "name": "valid",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                }
+              },
+              "name": {
+                "name": "returns",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 26,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "list",
+                  "items": [
+                    {
+                      "id": 25,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "bool",
+                      "value": false
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 35,
+            "col": 1
+          }
+        }
+      ],
+      "ensures": [
+        {
+          "id": 35,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 37,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 30,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "attr",
+            "obj": {
+              "id": 29,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "attr",
+              "obj": {
+                "id": 28,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "signatures"
+              },
+              "name": {
+                "name": "valid",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            },
+            "name": {
+              "name": "calls",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          },
+          "rest": [
+            [
+              "eq",
+              {
+                "id": 34,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "list",
+                "items": [
+                  {
+                    "id": 33,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "tuple",
+                    "items": [
+                      {
+                        "id": 31,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "body"
+                      },
+                      {
+                        "id": 32,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "signature"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": 47,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 38,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 36,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "name",
+            "name": "result"
+          },
+          "rest": [
+            [
+              "eq",
+              {
+                "id": 46,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "if_else",
+                "cond": {
+                  "id": 43,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "compare",
+                  "first": {
+                    "id": 38,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "attr",
+                    "obj": {
+                      "id": 37,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "event"
+                    },
+                    "name": {
+                      "name": "id",
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      }
+                    }
+                  },
+                  "rest": [
+                    [
+                      "in",
+                      {
+                        "id": 42,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "call",
+                        "func": {
+                          "id": 39,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "old"
+                        },
+                        "args": [
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 41,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "attr",
+                              "obj": {
+                                "id": 40,
+                                "span": {
+                                  "start": 0,
+                                  "end": 0,
+                                  "line": 1,
+                                  "col": 1
+                                },
+                                "e": "name",
+                                "name": "seen"
+                              },
+                              "name": {
+                                "name": "seen",
+                                "span": {
+                                  "start": 0,
+                                  "end": 0,
+                                  "line": 1,
+                                  "col": 1
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  ]
+                },
+                "then": {
+                  "id": 44,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "str",
+                  "value": "duplicate"
+                },
+                "otherwise": {
+                  "id": 45,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "str",
+                  "value": "applied"
+                }
+              }
+            ]
+          ]
+        },
+        {
+          "id": 58,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 39,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 49,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "attr",
+            "obj": {
+              "id": 48,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "seen"
+            },
+            "name": {
+              "name": "seen",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          },
+          "rest": [
+            [
+              "eq",
+              {
+                "id": 57,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "binary",
+                "op": "bit_or",
+                "left": {
+                  "id": 53,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "call",
+                  "func": {
+                    "id": 50,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "old"
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "id": 52,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 51,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "seen"
+                        },
+                        "name": {
+                          "name": "seen",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "right": {
+                  "id": 56,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "set",
+                  "items": [
+                    {
+                      "id": 55,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "attr",
+                      "obj": {
+                        "id": 54,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "event"
+                      },
+                      "name": {
+                        "name": "id",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          ]
+        },
+        {
+          "id": 66,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 40,
+            "col": 1
+          },
+          "e": "binary",
+          "op": "implies",
+          "left": {
+            "id": 61,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 59,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "result"
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 60,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "str",
+                  "value": "duplicate"
+                }
+              ]
+            ]
+          },
+          "right": {
+            "id": 65,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 63,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "attr",
+              "obj": {
+                "id": 62,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "ledger"
+              },
+              "name": {
+                "name": "calls",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 64,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "list",
+                  "items": []
+                }
+              ]
+            ]
+          }
+        },
+        {
+          "id": 91,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 41,
+            "col": 1
+          },
+          "e": "binary",
+          "op": "implies",
+          "left": {
+            "id": 74,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "binary",
+            "op": "and",
+            "left": {
+              "id": 69,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "compare",
+              "first": {
+                "id": 67,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "result"
+              },
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "id": 68,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "applied"
+                  }
+                ]
+              ]
+            },
+            "right": {
+              "id": 73,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "compare",
+              "first": {
+                "id": 71,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "attr",
+                "obj": {
+                  "id": 70,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "event"
+                },
+                "name": {
+                  "name": "kind",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                }
+              },
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "id": 72,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "charge.succeeded"
+                  }
+                ]
+              ]
+            }
+          },
+          "right": {
+            "id": 90,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "binary",
+            "op": "and",
+            "left": {
+              "id": 84,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "compare",
+              "first": {
+                "id": 77,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "attr",
+                "obj": {
+                  "id": 76,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 75,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "ledger"
+                  },
+                  "name": {
+                    "name": "credit",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                },
+                "name": {
+                  "name": "calls",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                }
+              },
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "id": 83,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "list",
+                    "items": [
+                      {
+                        "id": 82,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "tuple",
+                        "items": [
+                          {
+                            "id": 79,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "attr",
+                            "obj": {
+                              "id": 78,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "event"
+                            },
+                            "name": {
+                              "name": "id",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            }
+                          },
+                          {
+                            "id": 81,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "attr",
+                            "obj": {
+                              "id": 80,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "event"
+                            },
+                            "name": {
+                              "name": "amount",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            },
+            "right": {
+              "id": 89,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "compare",
+              "first": {
+                "id": 87,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "attr",
+                "obj": {
+                  "id": 86,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 85,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "ledger"
+                  },
+                  "name": {
+                    "name": "debit",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                },
+                "name": {
+                  "name": "calls",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                }
+              },
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "id": 88,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "list",
+                    "items": []
+                  }
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "id": 116,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 42,
+            "col": 1
+          },
+          "e": "binary",
+          "op": "implies",
+          "left": {
+            "id": 99,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "binary",
+            "op": "and",
+            "left": {
+              "id": 94,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "compare",
+              "first": {
+                "id": 92,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "result"
+              },
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "id": 93,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "applied"
+                  }
+                ]
+              ]
+            },
+            "right": {
+              "id": 98,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "compare",
+              "first": {
+                "id": 96,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "attr",
+                "obj": {
+                  "id": 95,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "event"
+                },
+                "name": {
+                  "name": "kind",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                }
+              },
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "id": 97,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "charge.refunded"
+                  }
+                ]
+              ]
+            }
+          },
+          "right": {
+            "id": 115,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "binary",
+            "op": "and",
+            "left": {
+              "id": 109,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "compare",
+              "first": {
+                "id": 102,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "attr",
+                "obj": {
+                  "id": 101,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 100,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "ledger"
+                  },
+                  "name": {
+                    "name": "debit",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                },
+                "name": {
+                  "name": "calls",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                }
+              },
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "id": 108,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "list",
+                    "items": [
+                      {
+                        "id": 107,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "tuple",
+                        "items": [
+                          {
+                            "id": 104,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "attr",
+                            "obj": {
+                              "id": 103,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "event"
+                            },
+                            "name": {
+                              "name": "id",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            }
+                          },
+                          {
+                            "id": 106,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "attr",
+                            "obj": {
+                              "id": 105,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "event"
+                            },
+                            "name": {
+                              "name": "amount",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            },
+            "right": {
+              "id": 114,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "compare",
+              "first": {
+                "id": 112,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "attr",
+                "obj": {
+                  "id": 111,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 110,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "ledger"
+                  },
+                  "name": {
+                    "name": "credit",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                },
+                "name": {
+                  "name": "calls",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                }
+              },
+              "rest": [
+                [
+                  "eq",
+                  {
+                    "id": 113,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "list",
+                    "items": []
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "on_raise": [
+        {
+          "id": 124,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 44,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 119,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "attr",
+            "obj": {
+              "id": 118,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "attr",
+              "obj": {
+                "id": 117,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "audit"
+              },
+              "name": {
+                "name": "record",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            },
+            "name": {
+              "name": "calls",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          },
+          "rest": [
+            [
+              "eq",
+              {
+                "id": 123,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "list",
+                "items": [
+                  {
+                    "id": 122,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "f_str",
+                    "parts": [
+                      {
+                        "p": "lit",
+                        "text": "rejected:"
+                      },
+                      {
+                        "p": "expr",
+                        "expr": {
+                          "id": 121,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "attr",
+                          "obj": {
+                            "id": 120,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "event"
+                          },
+                          "name": {
+                            "name": "id",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ],
+      "examples": [
+        {
+          "expr": {
+            "id": 133,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 46,
+              "col": 1
+            },
+            "e": "call",
+            "func": {
+              "id": 125,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "handle"
+            },
+            "args": [
+              {
+                "name": null,
+                "value": {
+                  "id": 130,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "call",
+                  "func": {
+                    "id": 126,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "Event"
+                  },
+                  "args": [
+                    {
+                      "name": {
+                        "name": "id",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      },
+                      "value": {
+                        "id": 127,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "e1"
+                      }
+                    },
+                    {
+                      "name": {
+                        "name": "kind",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      },
+                      "value": {
+                        "id": 128,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "charge.succeeded"
+                      }
+                    },
+                    {
+                      "name": {
+                        "name": "amount",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      },
+                      "value": {
+                        "id": 129,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "int",
+                        "value": "500"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "id": 131,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "str",
+                  "value": "body"
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "id": 132,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "str",
+                  "value": "sig"
+                }
+              }
+            ]
+          },
+          "raises": {
+            "name": "BadSignature",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 46,
+              "col": 1
+            }
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 46,
+            "col": 1
+          }
+        },
+        {
+          "expr": {
+            "id": 152,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 47,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 150,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 134,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "handle"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 139,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 135,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "Event"
+                    },
+                    "args": [
+                      {
+                        "name": {
+                          "name": "id",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 136,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "str",
+                          "value": "e1"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "kind",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 137,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "str",
+                          "value": "charge.succeeded"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "amount",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 138,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "int",
+                          "value": "500"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "id": 140,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "body"
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "id": 141,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "sig"
+                  }
+                },
+                {
+                  "name": {
+                    "name": "signatures",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  },
+                  "value": {
+                    "id": 145,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 142,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "Signatures"
+                    },
+                    "args": [
+                      {
+                        "name": {
+                          "name": "valid",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 144,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "list",
+                          "items": [
+                            {
+                              "id": 143,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "bool",
+                              "value": true
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": {
+                    "name": "seen",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  },
+                  "value": {
+                    "id": 149,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 146,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "SeenEvents"
+                    },
+                    "args": [
+                      {
+                        "name": {
+                          "name": "seen",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 148,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "call",
+                          "func": {
+                            "id": 147,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "set"
+                          },
+                          "args": []
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 151,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "str",
+                  "value": "applied"
+                }
+              ]
+            ]
+          },
+          "raises": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 47,
+            "col": 1
+          }
+        },
+        {
+          "expr": {
+            "id": 171,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 48,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 169,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 153,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "handle"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 158,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 154,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "Event"
+                    },
+                    "args": [
+                      {
+                        "name": {
+                          "name": "id",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 155,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "str",
+                          "value": "e1"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "kind",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 156,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "str",
+                          "value": "charge.succeeded"
+                        }
+                      },
+                      {
+                        "name": {
+                          "name": "amount",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 157,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "int",
+                          "value": "500"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "id": 159,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "body"
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "id": 160,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "str",
+                    "value": "sig"
+                  }
+                },
+                {
+                  "name": {
+                    "name": "signatures",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  },
+                  "value": {
+                    "id": 164,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 161,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "Signatures"
+                    },
+                    "args": [
+                      {
+                        "name": {
+                          "name": "valid",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 163,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "list",
+                          "items": [
+                            {
+                              "id": 162,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "bool",
+                              "value": true
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": {
+                    "name": "seen",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  },
+                  "value": {
+                    "id": 168,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "call",
+                    "func": {
+                      "id": 165,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "SeenEvents"
+                    },
+                    "args": [
+                      {
+                        "name": {
+                          "name": "seen",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        },
+                        "value": {
+                          "id": 167,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "set",
+                          "items": [
+                            {
+                              "id": 166,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "str",
+                              "value": "e1"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 170,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "str",
+                  "value": "duplicate"
+                }
+              ]
+            ]
+          },
+          "raises": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 48,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 32,
+        "col": 1
+      }
+    }
+  },
+  "laws": [],
+  "origins": {
+    "EventId": "webhook",
+    "EventKind": "webhook",
+    "Event": "webhook",
+    "WebhookError": "webhook",
+    "Signatures": "webhook",
+    "SeenEvents": "webhook",
+    "Ledger": "webhook",
+    "AuditLog": "webhook",
+    "handle": "webhook"
+  }
+}

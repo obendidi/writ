@@ -1,0 +1,4314 @@
+{
+  "writ_ir": 1,
+  "module": "ledger",
+  "source": {
+    "path": "contracts/ledger.writ",
+    "sha256": "247c8f8696da9e8350c0b7921ff5f7453b73908ce3c23541cd996a12a1bdc95b"
+  },
+  "binds": [
+    {
+      "lang": "python",
+      "path": "src/ledger.py",
+      "naming": "verbatim",
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 2,
+        "col": 1
+      }
+    },
+    {
+      "lang": "typescript",
+      "path": "src/ledger.ts",
+      "naming": "camel",
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 3,
+        "col": 1
+      }
+    }
+  ],
+  "types": {
+    "Account": {
+      "name": {
+        "name": "Account",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 5,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "alias",
+        "ty": {
+          "t": "refined",
+          "base": {
+            "t": "named",
+            "name": {
+              "name": "str",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "pred": {
+            "id": 6,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 1,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "int",
+              "value": "1"
+            },
+            "rest": [
+              [
+                "le",
+                {
+                  "id": 4,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "call",
+                  "func": {
+                    "id": 2,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "len"
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "id": 3,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "it"
+                      }
+                    }
+                  ]
+                }
+              ],
+              [
+                "le",
+                {
+                  "id": 5,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "6"
+                }
+              ]
+            ]
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 5,
+            "col": 1
+          }
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 5,
+        "col": 1
+      }
+    },
+    "Cents": {
+      "name": {
+        "name": "Cents",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 6,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "alias",
+        "ty": {
+          "t": "refined",
+          "base": {
+            "t": "named",
+            "name": {
+              "name": "int",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "pred": {
+            "id": 9,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 7,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "it"
+            },
+            "rest": [
+              [
+                "ge",
+                {
+                  "id": 8,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "0"
+                }
+              ]
+            ]
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 6,
+            "col": 1
+          }
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 6,
+        "col": 1
+      }
+    },
+    "Transfer": {
+      "name": {
+        "name": "Transfer",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 8,
+          "col": 1
+        }
+      },
+      "body": {
+        "kind": "record",
+        "fields": [
+          {
+            "name": {
+              "name": "src",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 9,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "named",
+              "name": {
+                "name": "Account",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "args": [],
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 9,
+              "col": 1
+            }
+          },
+          {
+            "name": {
+              "name": "dst",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 10,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "named",
+              "name": {
+                "name": "Account",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "args": [],
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 10,
+              "col": 1
+            }
+          },
+          {
+            "name": {
+              "name": "amount",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 11,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "refined",
+              "base": {
+                "t": "named",
+                "name": {
+                  "name": "Cents",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "pred": {
+                "id": 12,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "compare",
+                "first": {
+                  "id": 10,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "it"
+                },
+                "rest": [
+                  [
+                    "gt",
+                    {
+                      "id": 11,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "int",
+                      "value": "0"
+                    }
+                  ]
+                ]
+              },
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 11,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 11,
+              "col": 1
+            }
+          },
+          {
+            "name": {
+              "name": "fee_bps",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 12,
+                "col": 1
+              }
+            },
+            "ty": {
+              "t": "refined",
+              "base": {
+                "t": "named",
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "pred": {
+                "id": 16,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "compare",
+                "first": {
+                  "id": 13,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "int",
+                  "value": "0"
+                },
+                "rest": [
+                  [
+                    "le",
+                    {
+                      "id": 14,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "it"
+                    }
+                  ],
+                  [
+                    "le",
+                    {
+                      "id": 15,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "int",
+                      "value": "1000"
+                    }
+                  ]
+                ]
+              },
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 12,
+                "col": 1
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 12,
+              "col": 1
+            }
+          }
+        ],
+        "invariant": null
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 8,
+        "col": 1
+      }
+    }
+  },
+  "enums": {
+    "LedgerError": {
+      "name": {
+        "name": "LedgerError",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 14,
+          "col": 1
+        }
+      },
+      "variants": [
+        {
+          "name": {
+            "name": "UnknownAccount",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 15,
+              "col": 1
+            }
+          },
+          "fields": [],
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 15,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "SelfTransfer",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 16,
+              "col": 1
+            }
+          },
+          "fields": [],
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 16,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "Insufficient",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 17,
+              "col": 1
+            }
+          },
+          "fields": [],
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 17,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 14,
+        "col": 1
+      }
+    }
+  },
+  "variants": {
+    "UnknownAccount": "LedgerError",
+    "SelfTransfer": "LedgerError",
+    "Insufficient": "LedgerError"
+  },
+  "ports": {
+    "Events": {
+      "name": {
+        "name": "Events",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 19,
+          "col": 1
+        }
+      },
+      "audit": false,
+      "state": [],
+      "methods": [
+        {
+          "name": {
+            "name": "emit",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 20,
+              "col": 1
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "name": "line",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "ty": {
+                "t": "named",
+                "name": {
+                  "name": "str",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              "mutable": false,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          ],
+          "ret": null,
+          "body": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 20,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 19,
+        "col": 1
+      }
+    }
+  },
+  "defs": {
+    "fee": {
+      "name": {
+        "name": "fee",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 22,
+          "col": 1
+        }
+      },
+      "params": [
+        {
+          "name": {
+            "name": "t",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Transfer",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        }
+      ],
+      "ret": {
+        "t": "named",
+        "name": {
+          "name": "int",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        "args": [],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 1,
+          "col": 1
+        }
+      },
+      "body": {
+        "stmts": [
+          {
+            "s": "return",
+            "value": {
+              "id": 23,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "binary",
+              "op": "floor_div",
+              "left": {
+                "id": 21,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "binary",
+                "op": "mul",
+                "left": {
+                  "id": 18,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 17,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "t"
+                  },
+                  "name": {
+                    "name": "amount",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                },
+                "right": {
+                  "id": 20,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 19,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "t"
+                  },
+                  "name": {
+                    "name": "fee_bps",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                }
+              },
+              "right": {
+                "id": 22,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "int",
+                "value": "10000"
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 23,
+              "col": 1
+            }
+          }
+        ],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 23,
+          "col": 1
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 22,
+        "col": 1
+      }
+    },
+    "step": {
+      "name": {
+        "name": "step",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 26,
+          "col": 1
+        }
+      },
+      "params": [
+        {
+          "name": {
+            "name": "balances",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "map",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [
+              {
+                "t": "named",
+                "name": {
+                  "name": "Account",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              {
+                "t": "named",
+                "name": {
+                  "name": "int",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            ],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "t",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Transfer",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        }
+      ],
+      "ret": {
+        "t": "named",
+        "name": {
+          "name": "map",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        "args": [
+          {
+            "t": "named",
+            "name": {
+              "name": "Account",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          {
+            "t": "named",
+            "name": {
+              "name": "int",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          }
+        ],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 1,
+          "col": 1
+        }
+      },
+      "body": {
+        "stmts": [
+          {
+            "s": "assign",
+            "target": {
+              "name": "debited",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 27,
+                "col": 1
+              }
+            },
+            "value": {
+              "id": 39,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "binary",
+              "op": "bit_or",
+              "left": {
+                "id": 24,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "balances"
+              },
+              "right": {
+                "id": 38,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "map",
+                "entries": [
+                  {
+                    "key": {
+                      "id": 26,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "attr",
+                      "obj": {
+                        "id": 25,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "t"
+                      },
+                      "name": {
+                        "name": "src",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    },
+                    "value": {
+                      "id": 37,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "binary",
+                      "op": "sub",
+                      "left": {
+                        "id": 33,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "binary",
+                        "op": "sub",
+                        "left": {
+                          "id": 30,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "index",
+                          "obj": {
+                            "id": 27,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "balances"
+                          },
+                          "index": {
+                            "id": 29,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "attr",
+                            "obj": {
+                              "id": 28,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "t"
+                            },
+                            "name": {
+                              "name": "src",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            }
+                          }
+                        },
+                        "right": {
+                          "id": 32,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "attr",
+                          "obj": {
+                            "id": 31,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "t"
+                          },
+                          "name": {
+                            "name": "amount",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        }
+                      },
+                      "right": {
+                        "id": 36,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "call",
+                        "func": {
+                          "id": 34,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "fee"
+                        },
+                        "args": [
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 35,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "t"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 27,
+              "col": 1
+            }
+          },
+          {
+            "s": "return",
+            "value": {
+              "id": 51,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "binary",
+              "op": "bit_or",
+              "left": {
+                "id": 40,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "debited"
+              },
+              "right": {
+                "id": 50,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "map",
+                "entries": [
+                  {
+                    "key": {
+                      "id": 42,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "attr",
+                      "obj": {
+                        "id": 41,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "t"
+                      },
+                      "name": {
+                        "name": "dst",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    },
+                    "value": {
+                      "id": 49,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "binary",
+                      "op": "add",
+                      "left": {
+                        "id": 46,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "index",
+                        "obj": {
+                          "id": 43,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "debited"
+                        },
+                        "index": {
+                          "id": 45,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "attr",
+                          "obj": {
+                            "id": 44,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "t"
+                          },
+                          "name": {
+                            "name": "dst",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        }
+                      },
+                      "right": {
+                        "id": 48,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 47,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "t"
+                        },
+                        "name": {
+                          "name": "amount",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 28,
+              "col": 1
+            }
+          }
+        ],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 27,
+          "col": 1
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 26,
+        "col": 1
+      }
+    },
+    "known": {
+      "name": {
+        "name": "known",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 30,
+          "col": 1
+        }
+      },
+      "params": [
+        {
+          "name": {
+            "name": "balances",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "map",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [
+              {
+                "t": "named",
+                "name": {
+                  "name": "Account",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              {
+                "t": "named",
+                "name": {
+                  "name": "Cents",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            ],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "t",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Transfer",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        }
+      ],
+      "ret": {
+        "t": "named",
+        "name": {
+          "name": "bool",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        "args": [],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 1,
+          "col": 1
+        }
+      },
+      "body": {
+        "stmts": [
+          {
+            "s": "return",
+            "value": {
+              "id": 60,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "binary",
+              "op": "and",
+              "left": {
+                "id": 55,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "compare",
+                "first": {
+                  "id": 53,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 52,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "t"
+                  },
+                  "name": {
+                    "name": "src",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                },
+                "rest": [
+                  [
+                    "in",
+                    {
+                      "id": 54,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "balances"
+                    }
+                  ]
+                ]
+              },
+              "right": {
+                "id": 59,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "compare",
+                "first": {
+                  "id": 57,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "attr",
+                  "obj": {
+                    "id": 56,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "name",
+                    "name": "t"
+                  },
+                  "name": {
+                    "name": "dst",
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    }
+                  }
+                },
+                "rest": [
+                  [
+                    "in",
+                    {
+                      "id": 58,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "balances"
+                    }
+                  ]
+                ]
+              }
+            },
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 31,
+              "col": 1
+            }
+          }
+        ],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 31,
+          "col": 1
+        }
+      },
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 30,
+        "col": 1
+      }
+    }
+  },
+  "fns": {
+    "apply_batch": {
+      "name": {
+        "name": "apply_batch",
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 33,
+          "col": 1
+        }
+      },
+      "params": [
+        {
+          "name": {
+            "name": "balances",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "map",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [
+              {
+                "t": "named",
+                "name": {
+                  "name": "Account",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              },
+              {
+                "t": "named",
+                "name": {
+                  "name": "Cents",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            ],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "txs",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "list",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [
+              {
+                "t": "named",
+                "name": {
+                  "name": "Transfer",
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  }
+                },
+                "args": [],
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            ],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        {
+          "name": {
+            "name": "events",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "ty": {
+            "t": "named",
+            "name": {
+              "name": "Events",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          "mutable": false,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        }
+      ],
+      "ret": {
+        "t": "named",
+        "name": {
+          "name": "map",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 1,
+            "col": 1
+          }
+        },
+        "args": [
+          {
+            "t": "named",
+            "name": {
+              "name": "Account",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          },
+          {
+            "t": "named",
+            "name": {
+              "name": "Cents",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            },
+            "args": [],
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            }
+          }
+        ],
+        "span": {
+          "start": 0,
+          "end": 0,
+          "line": 1,
+          "col": 1
+        }
+      },
+      "effects": [
+        {
+          "name": "events",
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 34,
+            "col": 1
+          }
+        }
+      ],
+      "requires": [
+        {
+          "id": 65,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 36,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 63,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "call",
+            "func": {
+              "id": 61,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "len"
+            },
+            "args": [
+              {
+                "name": null,
+                "value": {
+                  "id": 62,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "txs"
+                }
+              }
+            ]
+          },
+          "rest": [
+            [
+              "le",
+              {
+                "id": 64,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "int",
+                "value": "8"
+              }
+            ]
+          ]
+        }
+      ],
+      "raises": [
+        {
+          "variant": {
+            "name": "UnknownAccount",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 38,
+              "col": 1
+            }
+          },
+          "when": {
+            "id": 74,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 38,
+              "col": 1
+            },
+            "e": "unary",
+            "op": "not",
+            "operand": {
+              "id": 73,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 66,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "all"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 72,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "comp",
+                    "kind": "gen",
+                    "elt": {
+                      "id": 70,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 67,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "known"
+                      },
+                      "args": [
+                        {
+                          "name": null,
+                          "value": {
+                            "id": 68,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "balances"
+                          }
+                        },
+                        {
+                          "name": null,
+                          "value": {
+                            "id": 69,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "t"
+                          }
+                        }
+                      ]
+                    },
+                    "value": null,
+                    "clauses": [
+                      {
+                        "target": {
+                          "k": "name",
+                          "name": {
+                            "name": "t",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        },
+                        "iter": {
+                          "id": 71,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "txs"
+                        },
+                        "conds": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 38,
+            "col": 1
+          }
+        },
+        {
+          "variant": {
+            "name": "SelfTransfer",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 39,
+              "col": 1
+            }
+          },
+          "when": {
+            "id": 92,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 39,
+              "col": 1
+            },
+            "e": "binary",
+            "op": "and",
+            "left": {
+              "id": 82,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 75,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "all"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 81,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "comp",
+                    "kind": "gen",
+                    "elt": {
+                      "id": 79,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 76,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "known"
+                      },
+                      "args": [
+                        {
+                          "name": null,
+                          "value": {
+                            "id": 77,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "balances"
+                          }
+                        },
+                        {
+                          "name": null,
+                          "value": {
+                            "id": 78,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "t"
+                          }
+                        }
+                      ]
+                    },
+                    "value": null,
+                    "clauses": [
+                      {
+                        "target": {
+                          "k": "name",
+                          "name": {
+                            "name": "t",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        },
+                        "iter": {
+                          "id": 80,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "txs"
+                        },
+                        "conds": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "right": {
+              "id": 91,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 83,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "any"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 90,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "comp",
+                    "kind": "gen",
+                    "elt": {
+                      "id": 88,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "compare",
+                      "first": {
+                        "id": 85,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 84,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "t"
+                        },
+                        "name": {
+                          "name": "src",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      },
+                      "rest": [
+                        [
+                          "eq",
+                          {
+                            "id": 87,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "attr",
+                            "obj": {
+                              "id": 86,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "t"
+                            },
+                            "name": {
+                              "name": "dst",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            }
+                          }
+                        ]
+                      ]
+                    },
+                    "value": null,
+                    "clauses": [
+                      {
+                        "target": {
+                          "k": "name",
+                          "name": {
+                            "name": "t",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        },
+                        "iter": {
+                          "id": 89,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "txs"
+                        },
+                        "conds": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 39,
+            "col": 1
+          }
+        },
+        {
+          "variant": {
+            "name": "Insufficient",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 40,
+              "col": 1
+            }
+          },
+          "when": {
+            "id": 122,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 40,
+              "col": 1
+            },
+            "e": "binary",
+            "op": "and",
+            "left": {
+              "id": 106,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 93,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "all"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 105,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "comp",
+                    "kind": "gen",
+                    "elt": {
+                      "id": 103,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "binary",
+                      "op": "and",
+                      "left": {
+                        "id": 97,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "call",
+                        "func": {
+                          "id": 94,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "known"
+                        },
+                        "args": [
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 95,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "balances"
+                            }
+                          },
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 96,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "name",
+                              "name": "t"
+                            }
+                          }
+                        ]
+                      },
+                      "right": {
+                        "id": 102,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "compare",
+                        "first": {
+                          "id": 99,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "attr",
+                          "obj": {
+                            "id": 98,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "t"
+                          },
+                          "name": {
+                            "name": "src",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        },
+                        "rest": [
+                          [
+                            "ne",
+                            {
+                              "id": 101,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "attr",
+                              "obj": {
+                                "id": 100,
+                                "span": {
+                                  "start": 0,
+                                  "end": 0,
+                                  "line": 1,
+                                  "col": 1
+                                },
+                                "e": "name",
+                                "name": "t"
+                              },
+                              "name": {
+                                "name": "dst",
+                                "span": {
+                                  "start": 0,
+                                  "end": 0,
+                                  "line": 1,
+                                  "col": 1
+                                }
+                              }
+                            }
+                          ]
+                        ]
+                      }
+                    },
+                    "value": null,
+                    "clauses": [
+                      {
+                        "target": {
+                          "k": "name",
+                          "name": {
+                            "name": "t",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        },
+                        "iter": {
+                          "id": 104,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "txs"
+                        },
+                        "conds": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "right": {
+              "id": 121,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 107,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "any"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 120,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "comp",
+                    "kind": "gen",
+                    "elt": {
+                      "id": 114,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "compare",
+                      "first": {
+                        "id": 112,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "call",
+                        "func": {
+                          "id": 108,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "min"
+                        },
+                        "args": [
+                          {
+                            "name": null,
+                            "value": {
+                              "id": 111,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "call",
+                              "func": {
+                                "id": 110,
+                                "span": {
+                                  "start": 0,
+                                  "end": 0,
+                                  "line": 1,
+                                  "col": 1
+                                },
+                                "e": "attr",
+                                "obj": {
+                                  "id": 109,
+                                  "span": {
+                                    "start": 0,
+                                    "end": 0,
+                                    "line": 1,
+                                    "col": 1
+                                  },
+                                  "e": "name",
+                                  "name": "b"
+                                },
+                                "name": {
+                                  "name": "values",
+                                  "span": {
+                                    "start": 0,
+                                    "end": 0,
+                                    "line": 1,
+                                    "col": 1
+                                  }
+                                }
+                              },
+                              "args": []
+                            }
+                          }
+                        ]
+                      },
+                      "rest": [
+                        [
+                          "lt",
+                          {
+                            "id": 113,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "0"
+                          }
+                        ]
+                      ]
+                    },
+                    "value": null,
+                    "clauses": [
+                      {
+                        "target": {
+                          "k": "name",
+                          "name": {
+                            "name": "b",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          }
+                        },
+                        "iter": {
+                          "id": 119,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "call",
+                          "func": {
+                            "id": 115,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "name",
+                            "name": "scan"
+                          },
+                          "args": [
+                            {
+                              "name": null,
+                              "value": {
+                                "id": 116,
+                                "span": {
+                                  "start": 0,
+                                  "end": 0,
+                                  "line": 1,
+                                  "col": 1
+                                },
+                                "e": "name",
+                                "name": "step"
+                              }
+                            },
+                            {
+                              "name": null,
+                              "value": {
+                                "id": 117,
+                                "span": {
+                                  "start": 0,
+                                  "end": 0,
+                                  "line": 1,
+                                  "col": 1
+                                },
+                                "e": "name",
+                                "name": "balances"
+                              }
+                            },
+                            {
+                              "name": null,
+                              "value": {
+                                "id": 118,
+                                "span": {
+                                  "start": 0,
+                                  "end": 0,
+                                  "line": 1,
+                                  "col": 1
+                                },
+                                "e": "name",
+                                "name": "txs"
+                              }
+                            }
+                          ]
+                        },
+                        "conds": []
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 40,
+            "col": 1
+          }
+        }
+      ],
+      "ensures": [
+        {
+          "id": 129,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 42,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 123,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "name",
+            "name": "result"
+          },
+          "rest": [
+            [
+              "eq",
+              {
+                "id": 128,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "call",
+                "func": {
+                  "id": 124,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "name",
+                  "name": "fold"
+                },
+                "args": [
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 125,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "step"
+                    }
+                  },
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 126,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "balances"
+                    }
+                  },
+                  {
+                    "name": null,
+                    "value": {
+                      "id": 127,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "txs"
+                    }
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "id": 142,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 43,
+            "col": 1
+          },
+          "e": "compare",
+          "first": {
+            "id": 132,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 1,
+              "col": 1
+            },
+            "e": "attr",
+            "obj": {
+              "id": 131,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "attr",
+              "obj": {
+                "id": 130,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "events"
+              },
+              "name": {
+                "name": "emit",
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                }
+              }
+            },
+            "name": {
+              "name": "calls",
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              }
+            }
+          },
+          "rest": [
+            [
+              "eq",
+              {
+                "id": 141,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "comp",
+                "kind": "list",
+                "elt": {
+                  "id": 139,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "f_str",
+                  "parts": [
+                    {
+                      "p": "lit",
+                      "text": "TX:"
+                    },
+                    {
+                      "p": "expr",
+                      "expr": {
+                        "id": 134,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 133,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "t"
+                        },
+                        "name": {
+                          "name": "src",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "p": "lit",
+                      "text": "->"
+                    },
+                    {
+                      "p": "expr",
+                      "expr": {
+                        "id": 136,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 135,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "t"
+                        },
+                        "name": {
+                          "name": "dst",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "p": "lit",
+                      "text": ":"
+                    },
+                    {
+                      "p": "expr",
+                      "expr": {
+                        "id": 138,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "attr",
+                        "obj": {
+                          "id": 137,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "t"
+                        },
+                        "name": {
+                          "name": "amount",
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "value": null,
+                "clauses": [
+                  {
+                    "target": {
+                      "k": "name",
+                      "name": {
+                        "name": "t",
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        }
+                      }
+                    },
+                    "iter": {
+                      "id": 140,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "name",
+                      "name": "txs"
+                    },
+                    "conds": []
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ],
+      "on_raise": [],
+      "examples": [
+        {
+          "expr": {
+            "id": 162,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 45,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 156,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 143,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "apply_batch"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 148,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "map",
+                    "entries": [
+                      {
+                        "key": {
+                          "id": 144,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "str",
+                          "value": "a"
+                        },
+                        "value": {
+                          "id": 145,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "int",
+                          "value": "100"
+                        }
+                      },
+                      {
+                        "key": {
+                          "id": 146,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "str",
+                          "value": "b"
+                        },
+                        "value": {
+                          "id": 147,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "int",
+                          "value": "0"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "id": 155,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "list",
+                    "items": [
+                      {
+                        "id": 154,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "call",
+                        "func": {
+                          "id": 149,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "Transfer"
+                        },
+                        "args": [
+                          {
+                            "name": {
+                              "name": "src",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            },
+                            "value": {
+                              "id": 150,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "str",
+                              "value": "a"
+                            }
+                          },
+                          {
+                            "name": {
+                              "name": "dst",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            },
+                            "value": {
+                              "id": 151,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "str",
+                              "value": "b"
+                            }
+                          },
+                          {
+                            "name": {
+                              "name": "amount",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            },
+                            "value": {
+                              "id": 152,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "int",
+                              "value": "50"
+                            }
+                          },
+                          {
+                            "name": {
+                              "name": "fee_bps",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            },
+                            "value": {
+                              "id": 153,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "int",
+                              "value": "0"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 161,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "map",
+                  "entries": [
+                    {
+                      "key": {
+                        "id": 157,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "a"
+                      },
+                      "value": {
+                        "id": 158,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "int",
+                        "value": "50"
+                      }
+                    },
+                    {
+                      "key": {
+                        "id": 159,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "b"
+                      },
+                      "value": {
+                        "id": 160,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "int",
+                        "value": "50"
+                      }
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "raises": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 45,
+            "col": 1
+          }
+        },
+        {
+          "expr": {
+            "id": 182,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 46,
+              "col": 1
+            },
+            "e": "compare",
+            "first": {
+              "id": 176,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "call",
+              "func": {
+                "id": 163,
+                "span": {
+                  "start": 0,
+                  "end": 0,
+                  "line": 1,
+                  "col": 1
+                },
+                "e": "name",
+                "name": "apply_batch"
+              },
+              "args": [
+                {
+                  "name": null,
+                  "value": {
+                    "id": 168,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "map",
+                    "entries": [
+                      {
+                        "key": {
+                          "id": 164,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "str",
+                          "value": "a"
+                        },
+                        "value": {
+                          "id": 165,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "int",
+                          "value": "2000"
+                        }
+                      },
+                      {
+                        "key": {
+                          "id": 166,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "str",
+                          "value": "b"
+                        },
+                        "value": {
+                          "id": 167,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "int",
+                          "value": "0"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": null,
+                  "value": {
+                    "id": 175,
+                    "span": {
+                      "start": 0,
+                      "end": 0,
+                      "line": 1,
+                      "col": 1
+                    },
+                    "e": "list",
+                    "items": [
+                      {
+                        "id": 174,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "call",
+                        "func": {
+                          "id": 169,
+                          "span": {
+                            "start": 0,
+                            "end": 0,
+                            "line": 1,
+                            "col": 1
+                          },
+                          "e": "name",
+                          "name": "Transfer"
+                        },
+                        "args": [
+                          {
+                            "name": {
+                              "name": "src",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            },
+                            "value": {
+                              "id": 170,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "str",
+                              "value": "a"
+                            }
+                          },
+                          {
+                            "name": {
+                              "name": "dst",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            },
+                            "value": {
+                              "id": 171,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "str",
+                              "value": "b"
+                            }
+                          },
+                          {
+                            "name": {
+                              "name": "amount",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            },
+                            "value": {
+                              "id": 172,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "int",
+                              "value": "1000"
+                            }
+                          },
+                          {
+                            "name": {
+                              "name": "fee_bps",
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              }
+                            },
+                            "value": {
+                              "id": 173,
+                              "span": {
+                                "start": 0,
+                                "end": 0,
+                                "line": 1,
+                                "col": 1
+                              },
+                              "e": "int",
+                              "value": "100"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "rest": [
+              [
+                "eq",
+                {
+                  "id": 181,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "map",
+                  "entries": [
+                    {
+                      "key": {
+                        "id": 177,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "a"
+                      },
+                      "value": {
+                        "id": 178,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "int",
+                        "value": "990"
+                      }
+                    },
+                    {
+                      "key": {
+                        "id": 179,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "b"
+                      },
+                      "value": {
+                        "id": 180,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "int",
+                        "value": "1000"
+                      }
+                    }
+                  ]
+                }
+              ]
+            ]
+          },
+          "raises": null,
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 46,
+            "col": 1
+          }
+        },
+        {
+          "expr": {
+            "id": 194,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 47,
+              "col": 1
+            },
+            "e": "call",
+            "func": {
+              "id": 183,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "apply_batch"
+            },
+            "args": [
+              {
+                "name": null,
+                "value": {
+                  "id": 186,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "map",
+                  "entries": [
+                    {
+                      "key": {
+                        "id": 184,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "a"
+                      },
+                      "value": {
+                        "id": 185,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "int",
+                        "value": "10"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "id": 193,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "list",
+                  "items": [
+                    {
+                      "id": 192,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 187,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "Transfer"
+                      },
+                      "args": [
+                        {
+                          "name": {
+                            "name": "src",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 188,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "str",
+                            "value": "a"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "dst",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 189,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "str",
+                            "value": "zz"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "amount",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 190,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "1"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "fee_bps",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 191,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "0"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "raises": {
+            "name": "UnknownAccount",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 47,
+              "col": 1
+            }
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 47,
+            "col": 1
+          }
+        },
+        {
+          "expr": {
+            "id": 208,
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 48,
+              "col": 1
+            },
+            "e": "call",
+            "func": {
+              "id": 195,
+              "span": {
+                "start": 0,
+                "end": 0,
+                "line": 1,
+                "col": 1
+              },
+              "e": "name",
+              "name": "apply_batch"
+            },
+            "args": [
+              {
+                "name": null,
+                "value": {
+                  "id": 200,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "map",
+                  "entries": [
+                    {
+                      "key": {
+                        "id": 196,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "a"
+                      },
+                      "value": {
+                        "id": 197,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "int",
+                        "value": "10"
+                      }
+                    },
+                    {
+                      "key": {
+                        "id": 198,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "str",
+                        "value": "b"
+                      },
+                      "value": {
+                        "id": 199,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "int",
+                        "value": "0"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "id": 207,
+                  "span": {
+                    "start": 0,
+                    "end": 0,
+                    "line": 1,
+                    "col": 1
+                  },
+                  "e": "list",
+                  "items": [
+                    {
+                      "id": 206,
+                      "span": {
+                        "start": 0,
+                        "end": 0,
+                        "line": 1,
+                        "col": 1
+                      },
+                      "e": "call",
+                      "func": {
+                        "id": 201,
+                        "span": {
+                          "start": 0,
+                          "end": 0,
+                          "line": 1,
+                          "col": 1
+                        },
+                        "e": "name",
+                        "name": "Transfer"
+                      },
+                      "args": [
+                        {
+                          "name": {
+                            "name": "src",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 202,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "str",
+                            "value": "a"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "dst",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 203,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "str",
+                            "value": "b"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "amount",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 204,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "11"
+                          }
+                        },
+                        {
+                          "name": {
+                            "name": "fee_bps",
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            }
+                          },
+                          "value": {
+                            "id": 205,
+                            "span": {
+                              "start": 0,
+                              "end": 0,
+                              "line": 1,
+                              "col": 1
+                            },
+                            "e": "int",
+                            "value": "0"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "raises": {
+            "name": "Insufficient",
+            "span": {
+              "start": 0,
+              "end": 0,
+              "line": 48,
+              "col": 1
+            }
+          },
+          "span": {
+            "start": 0,
+            "end": 0,
+            "line": 48,
+            "col": 1
+          }
+        }
+      ],
+      "span": {
+        "start": 0,
+        "end": 0,
+        "line": 33,
+        "col": 1
+      }
+    }
+  },
+  "laws": [],
+  "origins": {
+    "Account": "ledger",
+    "Cents": "ledger",
+    "Transfer": "ledger",
+    "LedgerError": "ledger",
+    "Events": "ledger",
+    "fee": "ledger",
+    "step": "ledger",
+    "known": "ledger",
+    "apply_batch": "ledger"
+  }
+}
