@@ -22,3 +22,11 @@ Read `docs/reference.md` (the language), `docs/runtime-protocol.md` (CLI ↔ run
 - Rust: `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test`
 - Python runtime: `cd runtimes/python && uv run pytest`
 - Node runtime: `cd runtimes/node && node --test`
+
+## Shared checkout
+
+Several agents work in this checkout at the same time, each in the directories it owns. Commit only your
+own paths (`git add <your paths> && git commit -m "..." -- <your paths>`), never `git add -A`, never
+`git stash`, never reset or checkout files you don't own. If git reports an index lock, wait a few
+seconds and retry. Run `cargo fmt`/`cargo clippy` with `-p <your crates>` so you don't reformat other
+owners' files.
