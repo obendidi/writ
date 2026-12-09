@@ -1,0 +1,12 @@
+[package]
+name = "writ-check"
+description = "Name resolution, imports, type checking, and IR emission for .writ contracts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+writ-syntax = { path = "../writ-syntax" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

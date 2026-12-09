@@ -1,0 +1,19 @@
+[package]
+name = "writ-cli"
+description = "The writ command: check, verify, gaps, seal, and the MCP server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "writ"
+path = "src/main.rs"
+
+[dependencies]
+writ-syntax = { path = "../writ-syntax" }
+writ-check = { path = "../writ-check" }
+writ-seal = { path = "../writ-seal" }
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+toml.workspace = true

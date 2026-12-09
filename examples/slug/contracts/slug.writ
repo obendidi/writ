@@ -1,0 +1,26 @@
+writ slug
+bind python "src/slug.py"
+bind typescript "src/slug.ts"
+
+type Slug = str where all(c in alphabet() + "-" for c in it)
+
+def alphabet() -> str:
+    return "abcdefghijklmnopqrstuvwxyz0123456789"
+
+# Lowercased space-separated words of the title made only of ASCII letters and digits.
+def plain_words(title: str) -> list[str]:
+    return [w for w in title.lower().split(" ") if w != "" and all(c in alphabet() for c in w)]
+
+fn slugify(title: str) -> Slug:
+    ensures:
+        not result.startswith("-") and not result.endswith("-")
+        "--" not in result
+        all(w in result.split("-") for w in plain_words(title))
+    examples:
+        slugify("Hello World") == "hello-world"
+        slugify("  Writ: contracts for agents!  ") == "writ-contracts-for-agents"
+        slugify("") == ""
+
+law slugify_is_idempotent:
+    forall title: str
+    slugify(slugify(title)) == slugify(title)

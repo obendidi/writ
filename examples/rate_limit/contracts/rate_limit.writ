@@ -1,0 +1,29 @@
+writ rate_limit
+bind python "src/rate_limit.py"
+bind typescript "src/rate_limit.ts" camelcase
+
+type Key = str where 1 <= len(it) <= 3
+type Millis = int where 0 <= it <= 100_000
+
+# Sliding-window limiter: at most `limit` allowed hits per key within any `window_ms` window.
+type Limiter:
+    limit: int where 1 <= it <= 4
+    window_ms: int where 1 <= it <= 1_000
+    hits: map[Key, list[Millis]]
+
+# Hits for `key` that still count at time `now`: strictly less than window_ms old.
+def recent(limiter: Limiter, key: Key, now: Millis) -> list[Millis]:
+    return [t for t in limiter.hits.get(key, []) if now - t < limiter.window_ms]
+
+fn allow(limiter: Limiter, key: Key, now: Millis) -> (bool, Limiter):
+    requires:
+        all(t <= now for ts in limiter.hits.values() for t in ts)
+    ensures:
+        result[0] == (len(recent(limiter, key, now)) < limiter.limit)
+        result[1].limit == limiter.limit and result[1].window_ms == limiter.window_ms
+        recent(result[1], key, now) == (recent(limiter, key, now) + [now] if result[0] else recent(limiter, key, now))
+        all(recent(result[1], k, now) == recent(limiter, k, now) for k in limiter.hits.keys() if k != key)
+    examples:
+        allow(Limiter(limit=1, window_ms=1000, hits={}), "a", 0) == (true, Limiter(limit=1, window_ms=1000, hits={"a": [0]}))
+        allow(Limiter(limit=1, window_ms=1000, hits={"a": [0]}), "a", 999)[0] == false
+        allow(Limiter(limit=1, window_ms=1000, hits={"a": [0]}), "a", 1000)[0] == true

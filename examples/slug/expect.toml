@@ -1,0 +1,15 @@
+# Seeded bugs and the verification code `writ verify` must report for each (python bind replaced by the file).
+[bugs."bugs/keeps_trailing_dash.py"]
+lang = "python"
+codes = ["V_ENSURES"]
+[bugs."bugs/keeps_unicode.py"]
+lang = "python"
+codes = ["V_SHAPE"]
+[bugs."bugs/drops_digits.py"]
+lang = "python"
+codes = ["V_EXAMPLE", "V_ENSURES"]   # either is acceptable; at least one must appear
+
+# `writ gaps` on the reference implementation must surface at least one question about non-ASCII letters
+# (e.g. "Café" -> "cafe" vs "caf"), because the contract does not say how to transliterate.
+[gaps]
+expect_question_about = "non-ascii letters"

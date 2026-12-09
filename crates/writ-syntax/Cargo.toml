@@ -1,0 +1,10 @@
+[package]
+name = "writ-syntax"
+description = "Lexer, parser, AST, and formatter for .writ contracts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

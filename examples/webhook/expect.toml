@@ -1,0 +1,9 @@
+[bugs."bugs/dedup_before_signature.py"]
+lang = "python"
+codes = ["V_ENSURES", "V_RAISE_EXPECTED"]
+[bugs."bugs/marks_seen_before_verifying.py"]
+lang = "python"
+codes = ["V_NOT_TRANSACTIONAL"]
+[bugs."bugs/refund_credits.py"]
+lang = "python"
+codes = ["V_ENSURES"]

@@ -1,0 +1,48 @@
+writ ledger
+bind python "src/ledger.py"
+bind typescript "src/ledger.ts" camelcase
+
+type Account = str where 1 <= len(it) <= 6
+type Cents = int where it >= 0
+
+type Transfer:
+    src: Account
+    dst: Account
+    amount: Cents where it > 0
+    fee_bps: int where 0 <= it <= 1_000
+
+enum LedgerError:
+    UnknownAccount
+    SelfTransfer
+    Insufficient
+
+port Events:
+    fn emit(line: str)
+
+def fee(t: Transfer) -> int:
+    return t.amount * t.fee_bps // 10_000
+
+# Apply one transfer: the source pays amount + fee, the destination receives amount.
+def step(balances: map[Account, int], t: Transfer) -> map[Account, int]:
+    debited = balances | {t.src: balances[t.src] - t.amount - fee(t)}
+    return debited | {t.dst: debited[t.dst] + t.amount}
+
+def known(balances: map[Account, Cents], t: Transfer) -> bool:
+    return t.src in balances and t.dst in balances
+
+fn apply_batch(balances: map[Account, Cents], txs: list[Transfer], events: Events) -> map[Account, Cents]:
+    effects: events
+    requires:
+        len(txs) <= 8
+    raises:
+        UnknownAccount when not all(known(balances, t) for t in txs)
+        SelfTransfer when all(known(balances, t) for t in txs) and any(t.src == t.dst for t in txs)
+        Insufficient when all(known(balances, t) and t.src != t.dst for t in txs) and any(min(b.values()) < 0 for b in scan(step, balances, txs))
+    ensures:
+        result == fold(step, balances, txs)
+        events.emit.calls == [f"TX:{t.src}->{t.dst}:{t.amount}" for t in txs]
+    examples:
+        apply_batch({"a": 100, "b": 0}, [Transfer(src="a", dst="b", amount=50, fee_bps=0)]) == {"a": 50, "b": 50}
+        apply_batch({"a": 2000, "b": 0}, [Transfer(src="a", dst="b", amount=1000, fee_bps=100)]) == {"a": 990, "b": 1000}
+        apply_batch({"a": 10}, [Transfer(src="a", dst="zz", amount=1, fee_bps=0)]) raises UnknownAccount
+        apply_batch({"a": 10, "b": 0}, [Transfer(src="a", dst="b", amount=11, fee_bps=0)]) raises Insufficient

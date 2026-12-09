@@ -1,0 +1,48 @@
+writ webhook
+bind python "src/webhook.py"
+
+type EventId = str where 1 <= len(it) <= 4
+type EventKind = str where it in {"charge.succeeded", "charge.refunded"}
+
+type Event:
+    id: EventId
+    kind: EventKind
+    amount: int where it >= 0
+
+enum WebhookError:
+    BadSignature
+
+port Signatures:
+    fn valid(body: str, signature: str) -> bool
+
+port SeenEvents:
+    state seen: set[EventId]
+    fn contains(id: EventId) -> bool:
+        return id in seen
+    fn add(id: EventId):
+        seen = seen | {id}
+
+port Ledger:
+    fn credit(event_id: EventId, amount: int)
+    fn debit(event_id: EventId, amount: int)
+
+audit port AuditLog:
+    fn record(line: str)
+
+fn handle(event: Event, body: str, signature: str, signatures: Signatures, seen: SeenEvents, ledger: Ledger, audit: AuditLog) -> str:
+    effects: signatures, seen, ledger, audit
+    raises:
+        BadSignature when signatures.valid.returns == [false]
+    ensures:
+        signatures.valid.calls == [(body, signature)]
+        result == ("duplicate" if event.id in old(seen.seen) else "applied")
+        seen.seen == old(seen.seen) | {event.id}
+        result == "duplicate" implies ledger.calls == []
+        result == "applied" and event.kind == "charge.succeeded" implies ledger.credit.calls == [(event.id, event.amount)] and ledger.debit.calls == []
+        result == "applied" and event.kind == "charge.refunded" implies ledger.debit.calls == [(event.id, event.amount)] and ledger.credit.calls == []
+    on raise:
+        audit.record.calls == [f"rejected:{event.id}"]
+    examples:
+        handle(Event(id="e1", kind="charge.succeeded", amount=500), "body", "sig") raises BadSignature
+        handle(Event(id="e1", kind="charge.succeeded", amount=500), "body", "sig", signatures=Signatures(valid=[true]), seen=SeenEvents(seen=set())) == "applied"
+        handle(Event(id="e1", kind="charge.succeeded", amount=500), "body", "sig", signatures=Signatures(valid=[true]), seen=SeenEvents(seen={"e1"})) == "duplicate"

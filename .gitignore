@@ -1,0 +1,7 @@
+/target
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.hypothesis/
+.DS_Store

@@ -1,0 +1,9 @@
+[bugs."bugs/inclusive_window.py"]
+lang = "python"
+codes = ["V_ENSURES", "V_EXAMPLE"]
+[bugs."bugs/mutates_hits.py"]
+lang = "python"
+codes = ["V_INPUT_MUTATED", "V_ALIASED"]
+[bugs."bugs/records_denied_hits.py"]
+lang = "python"
+codes = ["V_ENSURES"]

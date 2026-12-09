@@ -1,0 +1,16 @@
+# Seeded bugs and the verification codes `writ verify` must report (any one listed code is enough).
+[bugs."bugs/emits_before_failing.py"]
+lang = "python"
+codes = ["V_NOT_TRANSACTIONAL"]
+[bugs."bugs/mutates_input.py"]
+lang = "python"
+codes = ["V_INPUT_MUTATED", "V_ALIASED"]
+[bugs."bugs/rounds_fee_up.py"]
+lang = "python"
+codes = ["V_ENSURES", "V_EXAMPLE"]
+[bugs."bugs/key_error_on_unknown.py"]
+lang = "python"
+codes = ["V_CRASH", "V_RAISE_EXPECTED"]
+[bugs."bugs/reads_clock.py"]
+lang = "python"
+codes = ["V_AMBIENT", "V_ENSURES"]
