@@ -11,6 +11,7 @@ use money.{Cents}                             # import names from contracts/mone
 type Account = str where 1 <= len(it) <= 6    # alias + refinement (`it` = the value)
 type Transfer:                                # record (dict in Python, object in TS)
     src: Account
+    dst: Account
     amount: Cents where it > 0
     where it.src != "system"                  # optional invariant, last line
 enum LedgerError:                             # errors: raise an exception whose .code == variant name
