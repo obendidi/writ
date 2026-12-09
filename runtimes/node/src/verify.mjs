@@ -420,17 +420,6 @@ function evaluateCallChecks({
       }
     }
 
-    if (res.aliased) {
-      violations.push(
-        makeViolation({
-          code: "V_ALIASED",
-          message: "result shares a mutable object with an argument",
-          call: callStr,
-          observed,
-        })
-      );
-    }
-
     if (res.shapeError) {
       violations.push(
         makeViolation({
@@ -548,7 +537,7 @@ function runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation
         timeoutMs,
       });
       lastCallInfo = checked;
-      // Record intrinsic runtime violations (V_TIMEOUT, V_AMBIENT, V_CRASH, V_INPUT_MUTATED, V_ALIASED, V_NOT_TRANSACTIONAL, V_SHAPE, V_NONDETERMINISTIC, V_UNDECLARED_RAISE, V_EFFECT_UNDECLARED)
+      // Record intrinsic runtime violations (V_TIMEOUT, V_AMBIENT, V_CRASH, V_INPUT_MUTATED, V_NOT_TRANSACTIONAL, V_SHAPE, V_NONDETERMINISTIC, V_UNDECLARED_RAISE, V_EFFECT_UNDECLARED)
       for (const v of checked.violations) {
         recordViolation(v);
       }
@@ -795,6 +784,7 @@ function verifyFunction({ fnDecl, runner, ir, hints, sourceBytes, seedBigInt, ca
           discarded: totalDiscarded,
           duration_ms: durationMs,
           violations: Array.from(violationsByCode.values()),
+          warnings: [],
         },
         evalError: {
           code: "E_EVAL",
@@ -817,6 +807,7 @@ function verifyFunction({ fnDecl, runner, ir, hints, sourceBytes, seedBigInt, ca
       discarded: totalDiscarded,
       duration_ms: durationMs,
       violations,
+      warnings: [],
     },
     evalError: null,
   };
@@ -960,6 +951,7 @@ function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, se
         cases: executed,
         discarded,
         violations: [],
+        warnings: [],
       },
       evalError: null,
     };
@@ -973,6 +965,7 @@ function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, se
         cases: executed,
         discarded,
         violations: [],
+        warnings: [],
       },
       evalError: {
         code: "E_EVAL",
@@ -983,18 +976,14 @@ function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, se
   }
 
   const violations = [];
+  const warnings = [];
   if (bestViolation) {
     violations.push(bestViolation);
   } else if (executed === 0 && discarded > 0) {
-    violations.push(
-      makeViolation({
-        code: "W_LAW_VACUOUS",
-        clause,
-        message: `law '${lawName}' is vacuous: all ${discarded} generated cases were discarded`,
-        call: `${lawName}(...)`,
-        observed: { result: null, raised: null, port_calls: [], stdout: "" },
-      })
-    );
+    warnings.push({
+      code: "W_LAW_VACUOUS",
+      message: `law '${lawName}' is vacuous: all ${discarded} generated cases were discarded`,
+    });
   }
 
   return {
@@ -1004,6 +993,7 @@ function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, se
       cases: executed,
       discarded,
       violations,
+      warnings,
     },
     evalError: null,
   };
@@ -1078,6 +1068,7 @@ export async function verifyContract({
         discarded: 0,
         duration_ms: 0,
         violations: [],
+        warnings: [],
       });
     }
     return baseReport;
@@ -1114,6 +1105,7 @@ export async function verifyContract({
           discarded: 0,
           duration_ms: 0,
           violations: [],
+          warnings: [],
         });
       }
       return baseReport;
@@ -1138,6 +1130,7 @@ export async function verifyContract({
           discarded: 0,
           duration_ms: 0,
           violations: [],
+          warnings: [],
         });
         continue;
       }

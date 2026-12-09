@@ -1,4 +1,4 @@
-// Port of examples/ledger/bugs/mutates_input.py (expect: V_INPUT_MUTATED or V_ALIASED)
+// Port of examples/ledger/bugs/mutates_input.py (expect: V_INPUT_MUTATED)
 type Transfer = { src: string; dst: string; amount: number; feeBps: number };
 type Events = { emit(line: string): void };
 

@@ -116,10 +116,8 @@ test("golden example: examples/rate_limit/src/rate_limit.ts status check", async
   const { ir, root } = loadExampleIr("rate_limit");
   const report = await verifyContract({ ir, root, seed: 0, seedNumber: 0, cases: 200 });
   assert.deepEqual(report.errors, []);
-  // If examples/rate_limit/src/rate_limit.ts shallow-copies `limiter.hits`, deep V_ALIASED catches
-  // the shared inner hit arrays; all other checks (V_SHAPE, V_ENSURES, V_EXAMPLE, V_INPUT_MUTATED) pass.
-  const nonAliasViolations = report.functions[0].violations.filter((v) => v.code !== "V_ALIASED");
-  assert.deepEqual(nonAliasViolations, []);
+  // Sharing unchanged hit arrays with the input (shallow spread) is allowed.
+  assert.deepEqual(report.functions[0].violations, []);
 });
 
 test("golden example: webhook reference TS impl passes with 0 violations (source, model, audit ports)", async () => {
@@ -142,12 +140,12 @@ const SEEDED_BUG_CASES = [
   { example: "slug", file: "slug_keeps_unicode.ts", expectedCodes: ["V_SHAPE"] },
   { example: "slug", file: "slug_keeps_trailing_dash.ts", expectedCodes: ["V_ENSURES"] },
   { example: "ledger", file: "ledger_emits_before_failing.ts", expectedCodes: ["V_NOT_TRANSACTIONAL"] },
-  { example: "ledger", file: "ledger_mutates_input.ts", expectedCodes: ["V_INPUT_MUTATED", "V_ALIASED"] },
+  { example: "ledger", file: "ledger_mutates_input.ts", expectedCodes: ["V_INPUT_MUTATED"] },
   { example: "ledger", file: "ledger_rounds_fee_up.ts", expectedCodes: ["V_ENSURES", "V_EXAMPLE"] },
   { example: "ledger", file: "ledger_key_error_on_unknown.ts", expectedCodes: ["V_CRASH", "V_RAISE_EXPECTED"] },
   { example: "ledger", file: "ledger_reads_clock.ts", expectedCodes: ["V_AMBIENT", "V_ENSURES"] },
   { example: "rate_limit", file: "rate_limit_inclusive_window.ts", expectedCodes: ["V_ENSURES", "V_EXAMPLE"] },
-  { example: "rate_limit", file: "rate_limit_mutates_hits.ts", expectedCodes: ["V_INPUT_MUTATED", "V_ALIASED"] },
+  { example: "rate_limit", file: "rate_limit_mutates_hits.ts", expectedCodes: ["V_INPUT_MUTATED"] },
   { example: "rate_limit", file: "rate_limit_records_denied_hits.ts", expectedCodes: ["V_ENSURES"] },
   { example: "webhook", file: "webhook_marks_seen_before_verifying.ts", expectedCodes: ["V_NOT_TRANSACTIONAL"] },
   { example: "webhook", file: "webhook_dedup_before_signature.ts", expectedCodes: ["V_ENSURES", "V_RAISE_EXPECTED"] },
@@ -412,7 +410,8 @@ test("V_REQUIRES_UNSATISFIABLE, W_LAW_VACUOUS, E_EVAL, E_MISSING_FN, and E_IMPOR
   assert.ok(report.errors.some((e) => e.code === "E_EVAL" && e.detail.line === 77));
   assert.equal(byName.nonexistent_fn.status, "error");
   assert.ok(report.errors.some((e) => e.code === "E_MISSING_FN"));
-  assert.ok(report.laws[0].violations.some((v) => v.code === "W_LAW_VACUOUS"));
+  assert.ok(report.laws[0].warnings.some((w) => w.code === "W_LAW_VACUOUS"));
+  assert.equal(report.laws[0].status, "pass");
 
   // 2. E_IMPORT on missing file
   const importReport = await verifyContract({

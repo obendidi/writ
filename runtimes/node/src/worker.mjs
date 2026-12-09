@@ -5,9 +5,7 @@ import module from "node:module";
 import { parentPort, workerData } from "node:worker_threads";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  collectMutableRefs,
   extractErrorVariant,
-  hasAliasedMutableRef,
   isPortType,
   jsMatchesSnapshot,
   jsToWritChecked,
@@ -174,7 +172,6 @@ parentPort.on("message", (msg) => {
       raisedVariant: null,
       undeclaredRaiseCode: null,
       crashMessage: `Exported function '${mapIdentifier(fnName, naming)}' not found`,
-      aliased: false,
       shapeError: null,
       postMutArgs: {},
       evalError: null,
@@ -192,7 +189,6 @@ parentPort.on("message", (msg) => {
 
   const jsArgs = [];
   const nonMutSnapshots = []; // { name, jsVal }
-  const nonMutArgRefs = new Set();
   const mutParams = []; // { name, ty, jsVal }
   const portFakes = {}; // paramName -> { fakeObj, getSnapshot }
   const sharedRenderedCalls = [];
@@ -222,7 +218,6 @@ parentPort.on("message", (msg) => {
         mutParams.push({ name: pName, ty: param.ty, jsVal });
       } else {
         nonMutSnapshots.push({ name: pName, jsVal, snap: snapshotJs(jsVal) });
-        collectMutableRefs(jsVal, param.ty, ir, naming, nonMutArgRefs);
       }
     }
   }
@@ -287,7 +282,6 @@ parentPort.on("message", (msg) => {
     raisedVariant: null,
     undeclaredRaiseCode: null,
     crashMessage: null,
-    aliased: false,
     shapeError: null,
     postMutArgs: {},
     evalError: null,
@@ -338,8 +332,6 @@ parentPort.on("message", (msg) => {
   }
 
   // Normal return path
-  response.aliased = hasAliasedMutableRef(nonMutArgRefs, rawResult, fnDecl.ret, ir, naming);
-
   try {
     const checked = jsToWritChecked(rawResult, fnDecl.ret, ir, naming, evalCtxBase, "result");
     if (!checked.ok) {

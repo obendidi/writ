@@ -1,10 +1,8 @@
-// Unit tests for TS/JS boundary conversions, camelcase naming, V_SHAPE, V_INPUT_MUTATED, V_ALIASED.
+// Unit tests for TS/JS boundary conversions, camelcase naming, V_SHAPE, V_INPUT_MUTATED.
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  collectMutableRefs,
-  hasAliasedMutableRef,
   jsMatchesSnapshot,
   jsToWritChecked,
   snapshotJs,
@@ -149,21 +147,10 @@ test("enums: all-unit uses string; field-carrying uses tagged object with camelC
   assert.equal(writEq(sBack.value, makeVariant("OrderState", "Shipped", { tracking_code: "1Z" })), true);
 });
 
-test("snapshotJs detects nested mutation and hasAliasedMutableRef detects shared objects", () => {
+test("snapshotJs detects nested mutation", () => {
   const obj = { hits: { a: [1, 2] } };
   const snap = snapshotJs(obj);
   assert.equal(jsMatchesSnapshot(obj, snap), true);
   obj.hits.a.push(3);
   assert.equal(jsMatchesSnapshot(obj, snap), false);
-
-  const list = [1, 2];
-  const argRefs = collectMutableRefs({ a: list }, tNamed("map", [tNamed("str"), tNamed("list", [tNamed("int")])]), testIr, "verbatim");
-  assert.equal(
-    hasAliasedMutableRef(argRefs, [true, { a: list }], tTuple([tNamed("bool"), tNamed("map", [tNamed("str"), tNamed("list", [tNamed("int")])])]), testIr, "verbatim"),
-    true
-  );
-  assert.equal(
-    hasAliasedMutableRef(argRefs, [true, { a: [...list] }], tTuple([tNamed("bool"), tNamed("map", [tNamed("str"), tNamed("list", [tNamed("int")])])]), testIr, "verbatim"),
-    false
-  );
 });

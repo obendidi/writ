@@ -1,4 +1,4 @@
-// Port of examples/rate_limit/bugs/mutates_hits.py (expect: V_INPUT_MUTATED or V_ALIASED)
+// Port of examples/rate_limit/bugs/mutates_hits.py (expect: V_INPUT_MUTATED)
 type Limiter = { limit: number; windowMs: number; hits: Record<string, number[]> };
 
 export function allow(limiter: Limiter, key: string, now: number): [boolean, Limiter] {
