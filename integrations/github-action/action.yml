@@ -1,0 +1,215 @@
+name: writ verify
+description: Install writ, check the seal on every contract and the signature on writ.lock, verify implementations with a fresh seed, and write the contract diff and results to the job summary.
+
+inputs:
+  writ-ref:
+    description: >-
+      Commit SHA (preferred) or release tag of the writ source to install. Required; there is no
+      "latest". Install from source needs a Rust toolchain, which GitHub-hosted runners include.
+    required: true
+  repository:
+    description: Git URL of the writ source.
+    default: https://github.com/obendidi/writ
+  working-directory:
+    description: Project root, the directory holding writ.toml.
+    default: "."
+  allowed-signers-path:
+    description: >-
+      Path of the allowed_signers file, relative to the project root. On pull requests the action
+      replaces it with the version from the base branch, so a change cannot approve itself. Must equal
+      the `allowed_signers` setting in writ.toml.
+    default: .writ/allowed_signers
+  base-ref:
+    description: Base branch of the pull request. Empty on other events.
+    default: ${{ github.base_ref }}
+  allow-bootstrap:
+    description: >-
+      Let a pull request that introduces allowed_signers (the base branch has none) use its own. Set
+      this only for the pull request that adopts writ, and have code owners review that file.
+    default: "false"
+  node-version:
+    description: Node version for TypeScript contracts.
+    default: "24"
+  uv-version:
+    description: uv version, which provisions the Python runtime environment.
+    default: "0.13.9"
+  max-diff-kb:
+    description: Largest contract diff to put in the job summary, in KiB.
+    default: "200"
+
+outputs:
+  exit-code:
+    description: Exit code of `writ verify --ci`.
+    value: ${{ steps.verify.outputs.exit-code }}
+  report:
+    description: Path of the JSON report written by `writ verify --ci --json`.
+    value: ${{ steps.verify.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check inputs
+      shell: bash
+      env:
+        WRIT_REF: ${{ inputs.writ-ref }}
+        WRIT_REPOSITORY: ${{ inputs.repository }}
+        WORKDIR: ${{ inputs.working-directory }}
+        ALLOWED: ${{ inputs.allowed-signers-path }}
+      run: |
+        set -euo pipefail
+        if ! [[ "$WRIT_REF" =~ ^[0-9a-f]{40}$ || "$WRIT_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+          echo "::error::writ-ref must be a 40-character commit SHA or a vX.Y.Z tag, not '$WRIT_REF'"
+          exit 1
+        fi
+        if ! [[ "$WRIT_REPOSITORY" =~ ^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+          echo "::error::repository must be an https://github.com/<owner>/<repo> URL"
+          exit 1
+        fi
+        for p in "$WORKDIR" "$ALLOWED"; do
+          case "$p" in
+            /*|*..*) echo "::error::'$p' must be a relative path without '..'"; exit 1 ;;
+          esac
+        done
+
+    - name: Prepare the sandbox
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v bwrap >/dev/null; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+        fi
+        # Ubuntu 24.04 blocks unprivileged user namespaces, which bubblewrap needs.
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null 2>&1 || true
+        if ! bwrap --ro-bind / / --unshare-all --die-with-parent true; then
+          echo "::error::bubblewrap cannot create a sandbox on this runner; the implementation would run unsandboxed"
+          exit 1
+        fi
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      with:
+        version: ${{ inputs.uv-version }}
+
+    - name: Set up Node
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Restore writ
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/writ-install
+        key: writ-${{ runner.os }}-${{ runner.arch }}-${{ inputs.writ-ref }}
+
+    - name: Install writ
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        WRIT_REF: ${{ inputs.writ-ref }}
+        WRIT_REPOSITORY: ${{ inputs.repository }}
+      run: |
+        set -euo pipefail
+        if [[ "$WRIT_REF" =~ ^[0-9a-f]{40}$ ]]; then rev=(--rev "$WRIT_REF"); else rev=(--tag "$WRIT_REF"); fi
+        cargo install --locked --git "$WRIT_REPOSITORY" "${rev[@]}" --root "$RUNNER_TEMP/writ-install" writ-cli
+
+    - name: Use the base branch's trusted signers
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BASE_REF: ${{ inputs.base-ref }}
+        ALLOWED: ${{ inputs.allowed-signers-path }}
+        BOOTSTRAP: ${{ inputs.allow-bootstrap }}
+        NOTES_FILE: ${{ runner.temp }}/writ-notes.txt
+      run: |
+        set -euo pipefail
+        : > "$NOTES_FILE"
+        # writ.toml decides which allowed_signers file the referee reads; it must name the one we trust.
+        python3 - <<'PY'
+        import os, sys
+        def fail(message):
+            print("::error::" + message)
+            sys.exit(1)
+        try:
+            import tomllib
+        except ImportError:
+            fail("python 3.11 or newer is needed to read writ.toml")
+        try:
+            with open("writ.toml", "rb") as f:
+                configured = tomllib.load(f).get("writ", {}).get("allowed_signers", ".writ/allowed_signers")
+        except FileNotFoundError:
+            fail("no writ.toml in the working directory")
+        allowed = os.environ["ALLOWED"]
+        if os.path.normpath(configured) != os.path.normpath(allowed):
+            fail("writ.toml sets allowed_signers = %r but this action trusts %r" % (configured, allowed))
+        PY
+        if [ -n "$BASE_REF" ]; then
+          git fetch --no-tags --depth=1 origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          prefix="$(git rev-parse --show-prefix)"
+          if git cat-file -e "origin/$BASE_REF:$prefix$ALLOWED" 2>/dev/null; then
+            mkdir -p "$(dirname "$ALLOWED")"
+            git show "origin/$BASE_REF:$prefix$ALLOWED" > "$ALLOWED"
+            echo "allowed_signers comes from the base branch ($BASE_REF), not from this change." >> "$NOTES_FILE"
+          elif [ "$BOOTSTRAP" = "true" ]; then
+            echo "allowed_signers comes from this change because allow-bootstrap is on; a code owner must review it." >> "$NOTES_FILE"
+          else
+            echo "::error::$BASE_REF has no $ALLOWED, so there is no trust root to check this change against. Merge the allowed_signers file first, or set allow-bootstrap on the adopting pull request."
+            exit 1
+          fi
+        else
+          echo "allowed_signers comes from the checked-out commit; protect it with code owners and branch protection." >> "$NOTES_FILE"
+        fi
+
+    - name: Verify
+      id: verify
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BASE_REF: ${{ inputs.base-ref }}
+        EVENT_BEFORE: ${{ github.event.before }}
+        WRIT_BIN: ${{ runner.temp }}/writ-install/bin/writ
+        REPORT: ${{ runner.temp }}/writ-report.json
+        STDERR_FILE: ${{ runner.temp }}/writ-stderr.txt
+      run: |
+        set -uo pipefail
+        # The CLI must not write its own job summary; this action writes one.
+        env -u GITHUB_STEP_SUMMARY "$WRIT_BIN" verify --ci --json >"$REPORT" 2>"$STDERR_FILE"
+        code=$?
+        range=""
+        if [ -n "$BASE_REF" ]; then
+          range="origin/$BASE_REF..HEAD"
+        elif [ -n "$EVENT_BEFORE" ] && [ "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ] \
+             && git cat-file -e "$EVENT_BEFORE^{commit}" 2>/dev/null; then
+          range="$EVENT_BEFORE..HEAD"
+        fi
+        {
+          echo "exit-code=$code"
+          echo "report=$REPORT"
+          echo "diff-range=$range"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Write the job summary
+      if: always() && steps.verify.outcome != 'skipped'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        WRIT_EXIT_CODE: ${{ steps.verify.outputs.exit-code }}
+        WRIT_REPORT: ${{ steps.verify.outputs.report }}
+        WRIT_STDERR: ${{ runner.temp }}/writ-stderr.txt
+        WRIT_DIFF_RANGE: ${{ steps.verify.outputs.diff-range }}
+        WRIT_MAX_KB: ${{ inputs.max-diff-kb }}
+        NOTES_FILE: ${{ runner.temp }}/writ-notes.txt
+        SUMMARIZE: ${{ github.action_path }}/summarize.py
+      run: |
+        WRIT_NOTES="$(cat "$NOTES_FILE" 2>/dev/null || true)" python3 -I "$SUMMARIZE"
+
+    - name: Fail when verification failed
+      if: steps.verify.outputs.exit-code != '0'
+      shell: bash
+      env:
+        CODE: ${{ steps.verify.outputs.exit-code }}
+      run: |
+        echo "::error::writ verify --ci exited with $CODE; see the job summary"
+        exit 1

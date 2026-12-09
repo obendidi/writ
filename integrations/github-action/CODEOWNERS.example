@@ -1,0 +1,8 @@
+# Who may change what the referee trusts. Replace the team with the people who approve contracts.
+# Enable "Require review from Code Owners" in branch protection, or this file does nothing.
+*.writ                        @your-org/contract-owners
+/writ.lock                    @your-org/contract-owners
+/writ.toml                    @your-org/contract-owners
+/.writ/                       @your-org/contract-owners
+/.github/workflows/writ.yml   @your-org/contract-owners
+/.github/CODEOWNERS           @your-org/contract-owners
