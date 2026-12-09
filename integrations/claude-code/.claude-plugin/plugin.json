@@ -1,0 +1,11 @@
+{
+  "name": "writ",
+  "displayName": "Writ",
+  "version": "0.1.0",
+  "description": "Contracts your coding agent can't silently break: plan contracts, verify implementations, and keep sealed contracts out of the agent's hands.",
+  "author": { "name": "obendidi" },
+  "homepage": "https://github.com/obendidi/writ",
+  "repository": "https://github.com/obendidi/writ",
+  "license": "Apache-2.0",
+  "keywords": ["contracts", "verification", "property-testing", "guardrails"]
+}

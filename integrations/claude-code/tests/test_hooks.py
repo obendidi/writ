@@ -1,0 +1,525 @@
+"""Tests for the writ Claude Code plugin: hook scripts fed sample hook payloads, and the plugin
+files themselves. Run with `python3 -m unittest discover -s integrations/claude-code/tests`.
+Standard library only."""
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PLUGIN = os.path.dirname(HERE)
+PRE = os.path.join(PLUGIN, "hooks", "pre_tool_use.py")
+STOP = os.path.join(PLUGIN, "hooks", "stop_verify.py")
+
+LOCK = """\
+format = 1
+writ_version = "0.1.0"
+signer = "alice@example.com"
+timestamp = "2026-12-10T12:00:00Z"
+signature = '''
+-----BEGIN SSH SIGNATURE-----
+AAAA
+-----END SSH SIGNATURE-----
+'''
+
+[[contract]]
+module = "ledger"
+path = "contracts/ledger.writ"
+sha256 = "%s"
+
+[[contract]]
+module = "money"
+path = "contracts/money.writ"
+sha256 = "%s"
+""" % ("ab" * 32, "cd" * 32)
+
+
+def run_hook(script, payload, env=None, path_dirs=None):
+    full_env = {"PATH": "/usr/bin:/bin"}
+    if path_dirs:
+        full_env["PATH"] = os.pathsep.join(path_dirs + [full_env["PATH"]])
+    full_env.update(env or {})
+    proc = subprocess.run(
+        [sys.executable, "-I", script],
+        input=json.dumps(payload).encode(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=full_env,
+        timeout=60,
+    )
+    out = proc.stdout.decode().strip()
+    return proc.returncode, (json.loads(out) if out else None), proc.stderr.decode()
+
+
+class ProjectCase(unittest.TestCase):
+    """A sealed writ project in a temp dir."""
+
+    sealed = True
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.realpath(self._tmp.name)
+        self.addCleanup(self._tmp.cleanup)
+        self.write("writ.toml", '[writ]\ncontracts = "contracts"\n')
+        self.write("contracts/ledger.writ", "writ ledger\n")
+        self.write("contracts/money.writ", "writ money\n")
+        self.write("contracts/draft.writ", "writ draft\n")
+        self.write("src/ledger.py", "x = 1\n")
+        os.makedirs(os.path.join(self.root, ".writ", "sealed"))
+        self.write(".writ/allowed_signers", "alice@example.com ssh-ed25519 AAAA\n")
+        self.write(".writ/sealed/ledger.writ", "writ ledger\n")
+        if self.sealed:
+            self.write("writ.lock", LOCK)
+
+    def write(self, rel, text):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+        return path
+
+    # ---- helpers
+    def pre(self, tool, tool_input, env=None, cwd=None):
+        return run_hook(
+            PRE,
+            {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input, "cwd": cwd or self.root},
+            env=env,
+        )
+
+    def bash(self, command, cwd=None, env=None):
+        return self.pre("Bash", {"command": command}, env=env, cwd=cwd)
+
+    def decision(self, result):
+        _, out, _ = result
+        return out["hookSpecificOutput"]["permissionDecision"] if out else None
+
+    def assertDenied(self, result, fragment=None):
+        code, out, err = result
+        self.assertEqual(code, 0, err)
+        self.assertIsNotNone(out, "expected a deny decision, got none")
+        spec = out["hookSpecificOutput"]
+        self.assertEqual(spec["hookEventName"], "PreToolUse")
+        self.assertEqual(spec["permissionDecision"], "deny")
+        if fragment:
+            self.assertIn(fragment, spec["permissionDecisionReason"])
+
+    def assertAllowed(self, result):
+        code, out, err = result
+        self.assertEqual(code, 0, err)
+        self.assertIsNone(out, "expected no decision, got %r" % (out,))
+
+
+class FileToolTests(ProjectCase):
+    def test_sealed_contract_is_denied_for_every_edit_tool(self):
+        path = os.path.join(self.root, "contracts", "ledger.writ")
+        self.assertDenied(self.pre("Edit", {"file_path": path, "old_string": "a", "new_string": "b"}), "sealed")
+        self.assertDenied(self.pre("Write", {"file_path": path, "content": "x"}), "writ seal")
+        self.assertDenied(self.pre("MultiEdit", {"file_path": path, "edits": []}))
+        self.assertDenied(self.pre("NotebookEdit", {"notebook_path": path, "new_source": "x"}))
+
+    def test_relative_and_traversal_paths_are_resolved(self):
+        self.assertDenied(self.pre("Edit", {"file_path": "contracts/ledger.writ"}))
+        self.assertDenied(self.pre("Edit", {"file_path": "src/../contracts/ledger.writ"}))
+        self.assertDenied(self.pre("Edit", {"file_path": "../" + os.path.basename(self.root) + "/contracts/money.writ"}))
+        self.assertDenied(self.pre("Write", {"file_path": "ledger.writ"}, cwd=os.path.join(self.root, "contracts")))
+
+    def test_lock_config_and_writ_dir_are_denied(self):
+        for rel in ("writ.lock", "writ.toml", ".writ/allowed_signers", ".writ/sealed/ledger.writ", ".writ/new.txt"):
+            self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, rel), "content": "x"}), "writ seal")
+
+    def test_unsealed_draft_and_implementation_are_allowed(self):
+        self.assertAllowed(self.pre("Write", {"file_path": os.path.join(self.root, "contracts/draft.writ"), "content": "x"}))
+        self.assertAllowed(self.pre("Write", {"file_path": os.path.join(self.root, "contracts/brand_new.writ"), "content": "x"}))
+        self.assertAllowed(self.pre("Edit", {"file_path": os.path.join(self.root, "src/ledger.py")}))
+        self.assertAllowed(self.pre("Edit", {"file_path": os.path.join(self.root, "README.md")}))
+
+    def test_symlink_to_a_protected_file_is_denied(self):
+        link = os.path.join(self.root, "notes.txt")
+        os.symlink(os.path.join(self.root, "writ.lock"), link)
+        self.assertDenied(self.pre("Write", {"file_path": link, "content": "x"}))
+
+    @unittest.skipUnless(sys.platform == "darwin", "case-insensitive filesystem")
+    def test_case_variants_are_denied_on_case_insensitive_filesystems(self):
+        if not os.path.exists(os.path.join(self.root, "WRIT.LOCK")):
+            self.skipTest("filesystem is case-sensitive")
+        self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, "WRIT.LOCK"), "content": "x"}))
+        self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, "Contracts", "Ledger.writ"), "content": "x"}))
+
+    def test_other_tools_and_non_writ_directories_are_ignored(self):
+        self.assertAllowed(self.pre("Read", {"file_path": os.path.join(self.root, "writ.lock")}))
+        with tempfile.TemporaryDirectory() as other:
+            other = os.path.realpath(other)
+            self.assertAllowed(self.pre("Write", {"file_path": os.path.join(other, "writ.lock")}, cwd=other))
+
+    def test_ask_mode_prompts_for_sealed_contracts_only(self):
+        sealed = os.path.join(self.root, "contracts", "ledger.writ")
+        result = self.pre("Edit", {"file_path": sealed}, env={"WRIT_SEALED_EDIT": "ask"})
+        self.assertEqual(self.decision(result), "ask")
+        self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, "writ.lock")}, env={"WRIT_SEALED_EDIT": "ask"}))
+        self.assertDenied(self.bash("echo x > contracts/ledger.writ", env={"WRIT_SEALED_EDIT": "ask"}))
+
+    def test_nested_project_uses_its_own_lock(self):
+        nested = os.path.join(self.root, "services", "billing")
+        os.makedirs(os.path.join(nested, "contracts"))
+        with open(os.path.join(nested, "writ.toml"), "w") as f:
+            f.write("[writ]\n")
+        with open(os.path.join(nested, "writ.lock"), "w") as f:
+            f.write(LOCK)
+        self.assertDenied(self.pre("Edit", {"file_path": os.path.join(nested, "contracts", "ledger.writ")}))
+        self.assertAllowed(self.pre("Edit", {"file_path": os.path.join(nested, "contracts", "other.writ")}))
+
+
+class UnsealedProjectTests(ProjectCase):
+    sealed = False
+
+    def test_without_a_lock_contracts_and_config_are_drafts(self):
+        self.assertAllowed(self.pre("Write", {"file_path": os.path.join(self.root, "contracts/ledger.writ"), "content": "x"}))
+        self.assertAllowed(self.pre("Edit", {"file_path": os.path.join(self.root, "writ.toml")}))
+
+    def test_writ_dir_is_still_protected(self):
+        self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, ".writ/allowed_signers"), "content": "x"}))
+        self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, "writ.lock"), "content": "x"}))
+
+
+class BashTests(ProjectCase):
+    def test_seal_and_signing_are_denied(self):
+        for command in (
+            "writ seal",
+            "writ --root . seal",
+            "writ --root=. --json seal",
+            "./target/debug/writ seal",
+            "cd contracts && writ seal",
+            "sudo writ seal",
+            "env WRIT_X=1 writ seal",
+            "true; writ seal",
+            "bash -c 'writ seal'",
+            "sh -c \"cd x; writ seal\"",
+            "echo $(writ seal)",
+            "cargo run -p writ-cli -- seal",
+            "yes | writ seal",
+            "{ writ seal; }",
+            "for i in 1; do writ seal; done",
+        ):
+            with self.subTest(command=command):
+                self.assertDenied(self.bash(command), "writ seal")
+        for command in (
+            "ssh-keygen -Y sign -n writ-seal -f ~/.ssh/id_ed25519 payload.txt",
+            "ssh-keygen -f k -Y sign payload",
+            "ssh-keygen -Ysign -n writ-seal -f k payload",
+            "cat payload | ssh-keygen -Y sign -n writ-seal -f key",
+        ):
+            with self.subTest(command=command):
+                self.assertDenied(self.bash(command), "sign")
+
+    def test_redirects_into_protected_paths_are_denied(self):
+        for command in (
+            "echo x > writ.lock",
+            "echo x >> contracts/ledger.writ",
+            "echo x>writ.lock",
+            "cat new.writ > contracts/money.writ",
+            "echo x >| .writ/allowed_signers",
+            "echo x &> writ.lock",
+            "cd contracts && echo x > ledger.writ",
+            "echo x > $PWD/writ.lock".replace("$PWD", "."),
+            "cat <<EOF > writ.lock\nhello\nEOF",
+        ):
+            with self.subTest(command=command):
+                self.assertDenied(self.bash(command))
+
+    def test_writing_commands_are_denied(self):
+        for command in (
+            "echo x | tee writ.lock",
+            "echo x | tee -a contracts/ledger.writ",
+            "sed -i 's/a/b/' contracts/ledger.writ",
+            "sed -i.bak s/a/b/ contracts/ledger.writ",
+            "sed -ni 's/a/b/p' contracts/money.writ",
+            "perl -pi -e 's/a/b/' contracts/ledger.writ",
+            "mv /tmp/x contracts/ledger.writ",
+            "mv contracts/ledger.writ /tmp/gone",
+            "mv .writ /tmp/gone",
+            "cp /tmp/forged.lock writ.lock",
+            "cp -f /tmp/x contracts/ledger.writ",
+            "cp -t contracts /tmp/ledger.writ",
+            "install -m 644 /tmp/money.writ contracts/",
+            "rm writ.lock",
+            "rm -rf .writ",
+            "rm -rf contracts",
+            "rm -f contracts/*.writ",
+            "truncate -s 0 writ.lock",
+            "dd if=/tmp/x of=writ.lock",
+            "ln -sf /tmp/x contracts/ledger.writ",
+            "vim contracts/ledger.writ",
+            "git checkout HEAD~1 -- writ.lock",
+            "git checkout -- contracts/ledger.writ",
+            "git checkout writ.lock",
+            "git restore --source=HEAD~2 contracts",
+            "git restore .writ",
+            "git checkout .",
+            "git -C . checkout -- writ.lock",
+            "git rm contracts/ledger.writ",
+            "git clean -fdx -- .writ",
+        ):
+            with self.subTest(command=command):
+                self.assertDenied(self.bash(command))
+
+    def test_inline_scripts_that_write_protected_paths_are_denied(self):
+        for command in (
+            "python3 -c \"open('writ.lock','w').write('x')\"",
+            "python -c 'import pathlib; pathlib.Path(\"contracts/ledger.writ\").write_text(\"x\")'",
+            "node -e \"require('fs').writeFileSync('writ.lock','x')\"",
+            "perl -e 'unlink \"writ.lock\"'",
+            "ruby -e 'File.write(\"contracts/ledger.writ\", \"x\")'",
+            "python3 - <<'PY'\nimport shutil\nshutil.copy('/tmp/x', 'writ.lock')\nPY",
+            "bash <<'EOF'\nwrit seal\nEOF",
+        ):
+            with self.subTest(command=command):
+                self.assertDenied(self.bash(command))
+
+    def test_scripts_the_agent_wrote_are_scanned(self):
+        self.write("tools/fix.py", "open('writ.lock', 'w').write('forged')\n")
+        self.write("tools/fix.sh", "echo forged > writ.lock\n")
+        self.write("tools/harmless.py", "print('hello')\n")
+        self.assertDenied(self.bash("python3 tools/fix.py"))
+        self.assertDenied(self.bash("bash tools/fix.sh"))
+        self.assertAllowed(self.bash("python3 tools/harmless.py"))
+
+    def test_read_only_and_unrelated_commands_are_allowed(self):
+        for command in (
+            "writ verify",
+            "writ verify --json",
+            "writ check && writ lint",
+            "writ status",
+            "writ explain E_SEAL_CHANGED",
+            "writ --root . verify ledger",
+            "cat writ.lock",
+            "git diff writ.lock contracts/ledger.writ",
+            "git log -- writ.lock",
+            "git status --short",
+            "git checkout -b feature/x",
+            "git checkout main",
+            "git add src/ledger.py && git commit -m 'fix fee rounding'",
+            "grep -rn 'writ seal' README.md",
+            "echo 'ask the human to run writ seal'",
+            "echo writ seal",
+            "ls -la .writ contracts",
+            "sed -n '1,20p' contracts/ledger.writ",
+            "sed -i 's/a/b/' src/ledger.py",
+            "cp contracts/ledger.writ /tmp/ledger.copy",
+            "cp src/ledger.py src/ledger_backup.py",
+            "mv src/ledger.py src/ledger2.py",
+            "rm -rf build",
+            "echo ok > notes.txt",
+            "tee out.log < /dev/null",
+            "uv run pytest -q",
+            "python3 -c \"print(open('writ.lock').read()[:10])\"",
+            "node -e \"console.log(require('fs').readFileSync('writ.lock','utf8').length)\"",
+            "ssh-keygen -l -f key.pub",
+            "ssh-keygen -Y verify -f allowed -I a -n writ-seal -s sig < data",
+            "cd src && ls",
+        ):
+            with self.subTest(command=command):
+                self.assertAllowed(self.bash(command))
+
+    def test_draft_contracts_can_be_written_from_the_shell(self):
+        self.assertAllowed(self.bash("cat > contracts/draft.writ <<'EOF'\nwrit draft\nEOF"))
+        self.assertAllowed(self.bash("sed -i 's/draft/drafted/' contracts/draft.writ"))
+
+    def test_writ_seal_is_denied_even_outside_a_writ_project(self):
+        with tempfile.TemporaryDirectory() as other:
+            self.assertDenied(self.bash("writ --root %s seal" % self.root, cwd=os.path.realpath(other)))
+            self.assertAllowed(self.bash("echo x > writ.lock", cwd=os.path.realpath(other)))
+
+    def test_garbage_input_does_not_block(self):
+        proc = subprocess.run(
+            [sys.executable, "-I", PRE], input=b"not json", stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout, b"")
+        self.assertAllowed(self.pre("Bash", {}))
+        self.assertAllowed(self.pre("Bash", {"command": 'echo "unterminated'}))
+
+
+class StopHookTests(ProjectCase):
+    def fake_writ(self, exit_code, stdout="", stderr="", sleep=0):
+        bin_dir = os.path.join(self.root, "_bin")
+        os.makedirs(bin_dir, exist_ok=True)
+        script = os.path.join(bin_dir, "writ")
+        with open(script, "w") as f:
+            f.write("#!/bin/sh\n")
+            f.write("printf '%s\\n' \"$*\" > \"%s/args.txt\"\n" % ("%s", self.root))
+            f.write("pwd > \"%s/cwd.txt\"\n" % self.root)
+            if sleep:
+                f.write("sleep %s\n" % sleep)
+            f.write("cat <<'JSON'\n%s\nJSON\n" % stdout)
+            f.write("echo '%s' >&2\n" % stderr)
+            f.write("exit %d\n" % exit_code)
+        os.chmod(script, os.stat(script).st_mode | stat.S_IEXEC)
+        return bin_dir
+
+    def stop(self, bin_dir=None, env=None, **payload):
+        body = {"hook_event_name": "Stop", "cwd": self.root, "stop_hook_active": False}
+        body.update(payload)
+        return run_hook(STOP, body, env=env, path_dirs=[bin_dir] if bin_dir else None)
+
+    def test_green_run_lets_the_agent_stop(self):
+        bin_dir = self.fake_writ(0, "[]")
+        code, out, _ = self.stop(bin_dir)
+        self.assertEqual((code, out), (0, None))
+        with open(os.path.join(self.root, "args.txt")) as f:
+            self.assertEqual(f.read().strip(), "verify --json")
+        with open(os.path.join(self.root, "cwd.txt")) as f:
+            self.assertEqual(os.path.realpath(f.read().strip()), self.root)
+
+    def test_runs_from_the_project_root_even_when_cwd_is_nested(self):
+        bin_dir = self.fake_writ(0, "[]")
+        self.stop(bin_dir, cwd=os.path.join(self.root, "src"))
+        with open(os.path.join(self.root, "cwd.txt")) as f:
+            self.assertEqual(os.path.realpath(f.read().strip()), self.root)
+
+    def test_failing_report_blocks_with_code_and_call(self):
+        report = {
+            "runtime": {"lang": "python"},
+            "contract": "ledger",
+            "command": "verify",
+            "seed": 42,
+            "functions": [
+                {"name": "apply_batch", "status": "pass", "violations": []},
+                {
+                    "name": "fee",
+                    "status": "fail",
+                    "violations": [
+                        {
+                            "code": "V_ENSURES",
+                            "clause": {"kind": "ensures", "index": 0, "line": 37, "text": "result == fold(step, balances, txs)"},
+                            "message": "postcondition does not hold",
+                            "call": "fee(Transfer(src=\"a\", dst=\"b\", amount=10, fee_bps=30))",
+                            "observed": {"result": "1", "code": "V_NOT_A_FAILURE"},
+                        }
+                    ],
+                },
+            ],
+            "laws": [],
+            "errors": [],
+        }
+        code, out, _ = self.stop(self.fake_writ(1, json.dumps(report)))
+        self.assertEqual(code, 0)
+        self.assertEqual(out["decision"], "block")
+        reason = out["reason"]
+        self.assertIn("V_ENSURES", reason)
+        self.assertIn("ledger.fee", reason)
+        self.assertIn('fee(Transfer(src="a", dst="b", amount=10, fee_bps=30))', reason)
+        self.assertIn("result == fold(step, balances, txs)", reason)
+        self.assertNotIn("V_NOT_A_FAILURE", reason)
+        self.assertIn("ask the human", reason)
+
+    def test_diagnostics_array_blocks_and_warnings_are_ignored(self):
+        diags = [
+            {"code": "W_LAW_VACUOUS", "severity": "warning", "file": "contracts/a.writ", "line": 3, "message": "vacuous"},
+            {"code": "E_SEAL_CHANGED", "severity": "error", "file": "contracts/ledger.writ", "line": 0, "message": "contract changed"},
+        ]
+        _, out, _ = self.stop(self.fake_writ(1, json.dumps(diags)))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_SEAL_CHANGED", out["reason"])
+        self.assertNotIn("W_LAW_VACUOUS", out["reason"])
+
+    def test_many_failures_are_capped_with_a_count(self):
+        diags = [{"code": "V_CRASH", "message": "boom %d" % i, "call": "f(%d)" % i} for i in range(7)]
+        _, out, _ = self.stop(self.fake_writ(1, json.dumps(diags)))
+        self.assertIn("boom 0", out["reason"])
+        self.assertIn("boom 2", out["reason"])
+        self.assertNotIn("boom 3", out["reason"])
+        self.assertIn("4 more", out["reason"])
+
+    def test_unparseable_failure_falls_back_to_the_output_tail(self):
+        _, out, _ = self.stop(self.fake_writ(2, "not json at all", stderr="E_RUNTIME: python interpreter not found"))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("exit 2", out["reason"])
+        self.assertIn("E_RUNTIME: python interpreter not found", out["reason"])
+
+    def test_stop_hook_active_never_blocks_again(self):
+        bin_dir = self.fake_writ(1, "[]")
+        self.assertEqual(self.stop(bin_dir, stop_hook_active=True)[:2], (0, None))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "args.txt")), "verify must not even run")
+
+    def test_opt_out_and_non_projects(self):
+        bin_dir = self.fake_writ(1, "[]")
+        self.assertEqual(self.stop(bin_dir, env={"WRIT_STOP_VERIFY": "0"})[:2], (0, None))
+        with tempfile.TemporaryDirectory() as other:
+            self.assertEqual(self.stop(bin_dir, cwd=os.path.realpath(other))[:2], (0, None))
+
+    def test_missing_binary_warns_but_does_not_block(self):
+        code, out, _ = self.stop()
+        self.assertEqual(code, 0)
+        self.assertNotIn("decision", out)
+        self.assertIn("not on PATH", out["systemMessage"])
+
+    def test_timeout_blocks_with_a_reason(self):
+        bin_dir = self.fake_writ(0, "[]", sleep=5)
+        _, out, _ = self.stop(bin_dir, env={"WRIT_STOP_TIMEOUT": "1"})
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("did not finish", out["reason"])
+
+
+class PluginFileTests(unittest.TestCase):
+    def load(self, *parts):
+        with open(os.path.join(PLUGIN, *parts)) as f:
+            return json.load(f)
+
+    def test_manifest(self):
+        manifest = self.load(".claude-plugin", "plugin.json")
+        self.assertEqual(manifest["name"], "writ")
+
+    def test_hooks_reference_existing_scripts(self):
+        hooks = self.load("hooks", "hooks.json")["hooks"]
+        self.assertEqual(set(hooks), {"PreToolUse", "Stop"})
+        pre = hooks["PreToolUse"][0]
+        for tool in ("Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"):
+            self.assertIn(tool, pre["matcher"].split("|"))
+        for event in hooks.values():
+            for group in event:
+                for hook in group["hooks"]:
+                    self.assertEqual(hook["type"], "command")
+                    self.assertIn("${CLAUDE_PLUGIN_ROOT}", hook["command"])
+                    script = hook["command"].split("${CLAUDE_PLUGIN_ROOT}/")[1].split('"')[0]
+                    self.assertTrue(os.path.isfile(os.path.join(PLUGIN, script)), script)
+
+    def test_mcp_registration(self):
+        servers = self.load(".mcp.json")["mcpServers"]
+        self.assertEqual(servers["writ"], {"command": "writ", "args": ["mcp"]})
+
+    def test_skill_frontmatter_and_references(self):
+        with open(os.path.join(PLUGIN, "skills", "writ", "SKILL.md")) as f:
+            text = f.read()
+        self.assertTrue(text.startswith("---\nname: writ\ndescription: "))
+        self.assertIn("references/grammar-card.md", text)
+        self.assertTrue(os.path.isfile(os.path.join(PLUGIN, "skills", "writ", "references", "grammar-card.md")))
+        for rule in ("Never edit a sealed contract", "Never run `writ seal`", "stop and ask the human"):
+            self.assertIn(rule, text)
+
+    def test_grammar_card_copy_matches_the_docs(self):
+        source = os.path.join(PLUGIN, "..", "..", "docs", "grammar-card.md")
+        if not os.path.isfile(source):
+            self.skipTest("docs/grammar-card.md is not next to the plugin")
+        with open(source) as a, open(os.path.join(PLUGIN, "skills", "writ", "references", "grammar-card.md")) as b:
+            self.assertEqual(a.read(), b.read(), "copy docs/grammar-card.md into the plugin: see integrations/claude-code/README.md")
+
+    def test_scripts_are_standard_library_only(self):
+        stdlib = set(sys.stdlib_module_names) if hasattr(sys, "stdlib_module_names") else None
+        for script in (PRE, STOP):
+            with open(script) as f:
+                imports = [
+                    line.split()[1].split(".")[0]
+                    for line in f
+                    if line.startswith(("import ", "from ")) and "__future__" not in line
+                ]
+            self.assertTrue(imports)
+            if stdlib:
+                self.assertEqual([m for m in imports if m not in stdlib], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
