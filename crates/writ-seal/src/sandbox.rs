@@ -10,10 +10,10 @@
 //! |---|---|---|---|---|
 //! | macOS | `sandbox-exec` (Seatbelt) | denied, including Unix sockets | scratch dir only | `$HOME` hidden except `read_dirs` |
 //! | Linux | `bwrap` | new network namespace | scratch dir only | read-only `/`, `$HOME`, `/tmp`, `/run` replaced by tmpfs except `read_dirs` |
-//! | Node (any OS) | `--permission` | denied | denied | only `read_dirs` |
+//! | Node (any OS) | `--permission --allow-worker` | denied | denied | only `read_dirs` |
 //!
-//! Resolve the interpreter OUTSIDE the sandbox first (see [`PYTHON_PROBE`]): resolving it may
-//! need the network and cache writes.
+//! Create the Python environment OUTSIDE the sandbox (`uv` needs the network and cache writes),
+//! then probe and run the interpreter INSIDE it (see [`PYTHON_PROBE`]).
 
 use std::ffi::OsString;
 use std::fmt;
@@ -61,7 +61,7 @@ pub enum SandboxKind {
 /// How hard to insist on a sandbox.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxMode {
-    /// Fail with `E_SANDBOX_UNAVAILABLE` when there is no sandbox. Use in CI.
+    /// Fail with `E_SANDBOX_REQUIRED` when there is no sandbox. Use in CI.
     Required,
     /// Use a sandbox when the tool exists; otherwise run unsandboxed and say so in
     /// [`Launch::warning`].
@@ -73,7 +73,7 @@ pub enum SandboxMode {
 /// Failure to build a sandboxed command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxError {
-    /// `E_SANDBOX_UNAVAILABLE` or `E_SANDBOX_POLICY`.
+    /// `E_SANDBOX_REQUIRED` or `E_SANDBOX_POLICY`.
     pub code: &'static str,
     pub message: String,
 }
@@ -350,15 +350,17 @@ pub fn linux_launch(
 // ---------------------------------------------------------------------------------------------
 // Node
 
-/// Node permission-model flags: read access to `read_dirs` and the scratch dir only. Writes,
-/// child processes, worker threads, native addons, WASI, and (where this Node has the flag)
-/// network stay denied because the corresponding `--allow-*` flags are absent.
+/// Node permission-model flags: read access to `read_dirs` and the scratch dir only, plus worker
+/// threads (the runtime needs one). Writes, child processes, native addons, WASI, and (where this
+/// Node has the flag) network stay denied because the corresponding `--allow-*` flags are absent.
 ///
 /// This is defense in depth next to the OS sandbox, not a replacement: Node versions whose
 /// `node --help` lacks `--allow-net` do not restrict network under `--permission`. Paths must
 /// be canonical (see [`SandboxPolicy::canonicalized`]).
 pub fn node_permission_flags(policy: &SandboxPolicy) -> Vec<String> {
-    let mut flags = vec!["--permission".to_string()];
+    // `--allow-worker`: the Node runtime runs the implementation in a worker thread. Node warns that
+    // this flag can invalidate the permission model, so the OS sandbox stays the boundary.
+    let mut flags = vec!["--permission".to_string(), "--allow-worker".to_string()];
     for dir in std::iter::once(&policy.scratch_dir).chain(policy.read_dirs.iter()) {
         flags.push(format!("--allow-fs-read={}", dir.display()));
     }
@@ -381,17 +383,24 @@ pub fn node_command(policy: &SandboxPolicy, node_exe: &Path, args: &[OsString]) 
 // ---------------------------------------------------------------------------------------------
 // Python interpreter probe
 
-/// Run `<python> -c PYTHON_PROBE` OUTSIDE the sandbox and feed stdout to [`parse_python_probe`].
+/// Run `<python> -c PYTHON_PROBE` and feed stdout to [`parse_python_probe`].
 ///
-/// The interpreter has to be resolved before sandboxing: `uv` needs the network to resolve and
-/// the cache to write. `uv run --with hypothesis==X python -c ...` does NOT work for this:
-/// the environment it builds is deleted when `uv` exits, so the printed `sys.executable` no
-/// longer exists. Build a persistent environment first (`uv venv <dir>` then
+/// Run the probe INSIDE the sandbox: a project-controlled interpreter (a `.venv` the agent can
+/// edit) executes its startup code when it starts. Give the sandbox read access to the
+/// interpreter's prefix and the base interpreter it was built from (`pyvenv.cfg`).
+///
+/// Creating the environment is what must happen OUTSIDE the sandbox, because `uv` needs the
+/// network and cache writes. `uv run --with hypothesis==X python -c ...` does NOT work for
+/// that: the environment it builds is deleted when `uv` exits, so the printed `sys.executable`
+/// no longer exists. Build a persistent environment (`uv venv <dir>`, then
 /// `uv pip install --python <dir>/bin/python hypothesis==<pin>`) and probe `<dir>/bin/python`.
 pub const PYTHON_PROBE: &str = "import json, site, sys, sysconfig\n\
 paths = sysconfig.get_paths()\n\
-print(json.dumps({\"executable\": sys.executable, \"prefix\": sys.prefix, \"base_prefix\": sys.base_prefix, \
-\"dirs\": [paths.get(k) for k in (\"stdlib\", \"platstdlib\", \"purelib\", \"platlib\")] + site.getsitepackages()}))";
+try: import importlib.metadata as md; hyp = md.version('hypothesis')\n\
+except Exception: hyp = None\n\
+print(json.dumps({'executable': sys.executable, 'prefix': sys.prefix, 'base_prefix': sys.base_prefix, \
+'version': list(sys.version_info[:3]), 'hypothesis': hyp, \
+'dirs': [paths.get(k) for k in ('stdlib', 'platstdlib', 'purelib', 'platlib')] + site.getsitepackages()}))";
 
 /// What the probe reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -401,6 +410,10 @@ pub struct PythonEnv {
     /// Directories the interpreter must read: prefix, base prefix, stdlib, site-packages.
     /// Deduplicated; add these to [`SandboxPolicy::read_dirs`].
     pub read_dirs: Vec<PathBuf>,
+    /// `(major, minor, micro)` of the interpreter.
+    pub version: (u32, u32, u32),
+    /// Installed Hypothesis version, if any.
+    pub hypothesis: Option<String>,
 }
 
 pub fn parse_python_probe(stdout: &str) -> Result<PythonEnv, SandboxError> {
@@ -427,9 +440,23 @@ pub fn parse_python_probe(stdout: &str) -> Result<PythonEnv, SandboxError> {
             dirs.push(dir);
         }
     }
+    let version = value
+        .get("version")
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            let n = |i: usize| a.get(i).and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            (n(0), n(1), n(2))
+        })
+        .unwrap_or((0, 0, 0));
+    let hypothesis = value
+        .get("hypothesis")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
     Ok(PythonEnv {
         executable,
         read_dirs: dirs,
+        version,
+        hypothesis,
     })
 }
 
@@ -453,7 +480,7 @@ fn check_inner(policy: &SandboxPolicy, inner: &[OsString]) -> Result<(), Sandbox
 /// Wrap `inner` (program followed by its arguments) for `platform`.
 ///
 /// `tool_available` answers whether a sandbox executable exists; pass [`tool_on_path`] in
-/// production. With [`SandboxMode::Required`] a missing tool is `E_SANDBOX_UNAVAILABLE`; with
+/// production. With [`SandboxMode::Required`] a missing tool is `E_SANDBOX_REQUIRED`; with
 /// [`SandboxMode::IfAvailable`] the command runs unwrapped and [`Launch::warning`] says so.
 pub fn plan_launch(
     mode: SandboxMode,
@@ -484,7 +511,7 @@ pub fn plan_launch(
         };
         return match mode {
             SandboxMode::Required => Err(SandboxError {
-                code: "E_SANDBOX_UNAVAILABLE",
+                code: "E_SANDBOX_REQUIRED",
                 message: format!("a sandbox is required but {reason}"),
             }),
             _ => Ok(unsandboxed(Some(format!(
@@ -631,6 +658,7 @@ mod tests {
             flags,
             [
                 "--permission",
+                "--allow-worker",
                 "--allow-fs-read=/private/tmp/writ-scratch",
                 "--allow-fs-read=/work/project",
                 "--allow-fs-read=/opt/venv",
@@ -639,7 +667,6 @@ mod tests {
         assert!(flags.iter().all(|f| !f.starts_with("--allow-fs-write")
             && f != "--allow-child-process"
             && f != "--allow-net"
-            && f != "--allow-worker"
             && f != "--allow-addons"));
         let cmd = strings(&node_command(
             &policy(),
@@ -676,8 +703,11 @@ mod tests {
     #[test]
     fn python_probe_is_parsed_and_deduplicated() {
         let out = r#"{"executable": "/v/bin/python", "prefix": "/v", "base_prefix": "/base",
+            "version": [3, 13, 2], "hypothesis": "6.170.27",
             "dirs": ["/base/lib/python3.13", "/base/lib/python3.13", "/v/lib/python3.13/site-packages", null, "relative"]}"#;
         let env = parse_python_probe(out).unwrap();
+        assert_eq!(env.version, (3, 13, 2));
+        assert_eq!(env.hypothesis.as_deref(), Some("6.170.27"));
         assert_eq!(env.executable, Path::new("/v/bin/python"));
         assert_eq!(
             env.read_dirs,
@@ -768,7 +798,7 @@ mod tests {
             &[],
         )
         .unwrap_err();
-        assert_eq!(err.code, "E_SANDBOX_UNAVAILABLE");
+        assert_eq!(err.code, "E_SANDBOX_REQUIRED");
         let err = plan_launch(
             SandboxMode::Required,
             Platform::Other,
@@ -779,7 +809,7 @@ mod tests {
             &[],
         )
         .unwrap_err();
-        assert_eq!(err.code, "E_SANDBOX_UNAVAILABLE");
+        assert_eq!(err.code, "E_SANDBOX_REQUIRED");
 
         let soft = plan_launch(
             SandboxMode::IfAvailable,

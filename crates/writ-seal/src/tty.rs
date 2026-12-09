@@ -44,13 +44,21 @@ impl HumanApproval {
 
     /// Ask a yes/no question on the terminal. Anything but `y` or `yes` is no.
     pub fn confirm(&self, question: &str) -> Result<bool, SealError> {
-        let mut stdout = io::stdout();
-        write!(stdout, "{question} [y/N] ")
-            .and_then(|()| stdout.flush())
+        self.confirm_from(question, &mut io::stdin().lock(), &mut io::stdout())
+    }
+
+    /// [`HumanApproval::confirm`] over explicit streams.
+    pub fn confirm_from(
+        &self,
+        question: &str,
+        input: &mut dyn BufRead,
+        output: &mut dyn Write,
+    ) -> Result<bool, SealError> {
+        write!(output, "{question} [y/N] ")
+            .and_then(|()| output.flush())
             .map_err(|e| SealError::new(Code::Io, format!("cannot write to the terminal: {e}")))?;
         let mut line = String::new();
-        io::stdin()
-            .lock()
+        input
             .read_line(&mut line)
             .map_err(|e| SealError::new(Code::Io, format!("cannot read from the terminal: {e}")))?;
         Ok(matches!(
@@ -63,6 +71,25 @@ impl HumanApproval {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn confirm_accepts_only_yes() {
+        let approval = HumanApproval::unchecked();
+        for (answer, expected) in [
+            ("y\n", true),
+            ("YES\n", true),
+            ("n\n", false),
+            ("\n", false),
+            ("sure\n", false),
+        ] {
+            let mut out = Vec::new();
+            let got = approval
+                .confirm_from("Seal?", &mut answer.as_bytes(), &mut out)
+                .unwrap();
+            assert_eq!(got, expected, "{answer:?}");
+            assert_eq!(String::from_utf8(out).unwrap(), "Seal? [y/N] ");
+        }
+    }
 
     #[test]
     fn both_streams_must_be_terminals() {

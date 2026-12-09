@@ -103,18 +103,21 @@ and cannot smuggle secrets back to the agent through the report. `writ-seal` bui
 | Network | All sockets denied, including Unix sockets such as `SSH_AUTH_SOCK` | New network namespace; `/run` and `/tmp` replaced by empty tmpfs | Denied (no `--allow-net`) |
 | Writes | Only the scratch directory (plus `/dev/null`) | Root is read-only; only the scratch directory is bound writable | Denied (no `--allow-fs-write`) |
 | Reads | Contents of `$HOME` hidden except the project, the runtime, and the interpreter's prefixes; `stat` still works | `$HOME` replaced by empty tmpfs, then those same directories bound back read-only | Only those directories and the scratch directory |
-| Other | Mach services denied (no keychain daemon, no pasteboard); environment cleared to an allowlist | `--unshare-all`, `--cap-drop ALL`, `--new-session`, `--die-with-parent`; environment cleared | Child processes, workers, native addons, WASI denied |
+| Other | Mach services denied (no keychain daemon, no pasteboard); environment cleared to an allowlist | `--unshare-all`, `--cap-drop ALL`, `--new-session`, `--die-with-parent`; environment cleared | Child processes, native addons, WASI denied; worker threads allowed because the Node runtime runs the implementation in one (Node warns that `--allow-worker` can invalidate the permission model, so this layer is defense in depth only) |
 | Status | Unit tests on macOS (writes outside scratch fail, hidden files unreadable, TCP refused, environment cleared); by hand, a Python venv with Hypothesis and Node 26 ran under the profile | Command line unit-tested only; **not run on the development machine**. CI must run it once before anyone relies on it | Exercised on Node 26.13.1 |
 
 Rules for callers:
 
-- **Resolve the interpreter outside the sandbox.** `uv` needs the network and cache writes. Build a
-  persistent environment first (`uv venv <dir>`, `uv pip install --python <dir>/bin/python
-  hypothesis==<pin>`), run the `PYTHON_PROBE` snippet with `<dir>/bin/python -c` outside the sandbox, and give the prefixes
-  it reports to the policy as read directories. `uv run --with hypothesis==<pin> python -c 'import sys;
-  print(sys.executable)'` does not work for this: the environment `uv run --with` builds is deleted when
-  `uv` exits (checked with uv 0.13.9), so the printed path is gone before the sandbox starts. Likewise
-  resolve `node` with `node -p process.execPath`, not a version-manager shim.
+- **Create the Python environment outside the sandbox, probe and run it inside.** `uv` needs the
+  network and cache writes, so building the environment (`uv venv <dir>`, `uv pip install --python
+  <dir>/bin/python hypothesis==<pin>`) happens outside. Everything that executes the interpreter happens
+  inside, including the `PYTHON_PROBE` snippet that reports its prefixes: an interpreter or `.venv` the
+  agent can edit runs its startup code (`sitecustomize`, `.pth` files) as soon as it starts, and that must
+  not happen with the user's full privileges. Give the probe read access to the interpreter's prefix and
+  to the base interpreter named in `pyvenv.cfg`. `uv run --with hypothesis==<pin> python -c 'import sys;
+  print(sys.executable)'` does not work for creating the environment: the one `uv run --with` builds is
+  deleted when `uv` exits (checked with uv 0.13.9), so the printed path is gone before the sandbox starts.
+  Resolve `node` with `node -p process.execPath`, not a version-manager shim.
 - **Canonicalize paths** before building the policy (`SandboxPolicy::canonicalized`). Seatbelt matches
   resolved paths, and Node's permission model stats every path component, so `/tmp` must be
   `/private/tmp` on macOS.
@@ -124,7 +127,7 @@ Rules for callers:
 - **Node's permission model alone is not a network boundary on every Node version.** `--allow-net` exists
   on Node 26, the runtime's minimum, where the default is deny. On a Node without it, only the OS sandbox
   stops network access.
-- **No sandbox, no verdict in CI.** `SandboxMode::Required` fails with `E_SANDBOX_UNAVAILABLE` when the
+- **No sandbox, no verdict in CI.** `SandboxMode::Required` fails with `E_SANDBOX_REQUIRED` when the
   tool is missing. Windows has no supported sandbox, so `writ verify --ci` should refuse there.
   `IfAvailable` runs unsandboxed with a warning for local use; `Off` is for the human who chose it.
 
