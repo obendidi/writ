@@ -60,5 +60,5 @@ comprehensions, `all/any/sum/len/min/max/sorted/set/range/zip/enumerate/count/un
 `prev`, `old(x)`. Port views: `p.calls`, `p.method.calls`, `p.method.returns`, `p.state_var`.
 
 Always checked, even with no clauses: no crash, result matches the declared type, inputs not mutated
-(unless `mut`), result does not alias inputs, deterministic, only declared ports called, no ambient I/O,
+(unless `mut`), deterministic, only declared ports called, no ambient I/O,
 no sink calls or model-state changes on non-audit ports when raising.

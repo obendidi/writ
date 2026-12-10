@@ -1,0 +1,145 @@
+{
+  "cases": 200,
+  "ci": false,
+  "command": "verify",
+  "contracts": [
+    {
+      "file": "contracts/m.writ",
+      "module": "m",
+      "runs": [
+        {
+          "errors": [],
+          "failure": null,
+          "functions": [
+            {
+              "bound_to": "src/m.ts:double",
+              "cases": 7,
+              "discarded": 0,
+              "duration_ms": 3,
+              "name": "double",
+              "status": "fail",
+              "violations": [
+                {
+                  "call": "double(3)",
+                  "clause": {
+                    "index": 0,
+                    "kind": "ensures",
+                    "line": 6,
+                    "text": "result == x * 2"
+                  },
+                  "code": "V_ENSURES",
+                  "contract": "m",
+                  "detail": {
+                    "left": "5",
+                    "right": "6"
+                  },
+                  "file": "contracts/m.writ",
+                  "kind": "function",
+                  "lang": "typescript",
+                  "line": 6,
+                  "message": "postcondition does not hold",
+                  "name": "double",
+                  "observed": {
+                    "port_calls": [
+                      "events.emit(\"x\")"
+                    ],
+                    "raised": null,
+                    "result": "5",
+                    "stdout": ""
+                  },
+                  "trace": [
+                    {
+                      "code": "return x + 2",
+                      "file": "src/m.ts",
+                      "line": 2,
+                      "locals": {
+                        "x": "3"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "warnings": [
+                {
+                  "code": "W_REQUIRES_RESTRICTIVE",
+                  "message": "only 2% of generated inputs satisfy requires"
+                }
+              ]
+            }
+          ],
+          "impl": "src/m.ts",
+          "lang": "typescript",
+          "laws": [
+            {
+              "cases": 200,
+              "discarded": 200,
+              "name": "double_is_even",
+              "status": "pass",
+              "violations": [],
+              "warnings": [
+                {
+                  "code": "W_LAW_VACUOUS",
+                  "message": "every case was discarded"
+                }
+              ]
+            }
+          ],
+          "overridden": false,
+          "runtime": {
+            "engine": "fake",
+            "host": "fake",
+            "lang": "typescript",
+            "version": "fake"
+          },
+          "seed": 7
+        }
+      ]
+    }
+  ],
+  "diagnostics": [],
+  "exit_code": 1,
+  "notes": [],
+  "ok": false,
+  "seal": {
+    "clean": false,
+    "contracts": [
+      {
+        "current_sha256": "7075b9571e66ef668dbe244ac811c94a6de595a49572a54132cb3de8fb238d8e",
+        "module": "m",
+        "path": "contracts/m.writ",
+        "sealed_sha256": null,
+        "state": "unsealed"
+      }
+    ],
+    "diagnostics": [
+      {
+        "code": "E_SEAL_UNSEALED",
+        "file": "contracts/m.writ",
+        "fix": "ask the human to review the contract and run `writ seal`",
+        "message": "contract `m` is not sealed (writ.lock does not list it)",
+        "module": "m"
+      }
+    ],
+    "enforced": false,
+    "signature": "no_lock",
+    "signer": null,
+    "timestamp": null
+  },
+  "seed": 7,
+  "summary": {
+    "by_code": {
+      "V_ENSURES": 1
+    },
+    "contracts": 1,
+    "duration_ms": 0,
+    "errors": 0,
+    "failed": 1,
+    "functions": 1,
+    "laws": 1,
+    "passed": 1,
+    "runs": 1,
+    "violations": 1,
+    "warnings": 2
+  },
+  "writ": "0.1.0"
+}

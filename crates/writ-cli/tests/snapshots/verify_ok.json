@@ -1,0 +1,84 @@
+{
+  "cases": 200,
+  "ci": false,
+  "command": "verify",
+  "contracts": [
+    {
+      "file": "contracts/m.writ",
+      "module": "m",
+      "runs": [
+        {
+          "errors": [],
+          "failure": null,
+          "functions": [
+            {
+              "bound_to": "src/m.ts:double",
+              "cases": 200,
+              "discarded": 0,
+              "duration_ms": 3,
+              "name": "double",
+              "status": "pass",
+              "violations": [],
+              "warnings": []
+            }
+          ],
+          "impl": "src/m.ts",
+          "lang": "typescript",
+          "laws": [],
+          "overridden": false,
+          "runtime": {
+            "engine": "fake",
+            "host": "fake",
+            "lang": "typescript",
+            "version": "fake"
+          },
+          "seed": 7
+        }
+      ]
+    }
+  ],
+  "diagnostics": [],
+  "exit_code": 0,
+  "notes": [],
+  "ok": true,
+  "seal": {
+    "clean": false,
+    "contracts": [
+      {
+        "current_sha256": "7075b9571e66ef668dbe244ac811c94a6de595a49572a54132cb3de8fb238d8e",
+        "module": "m",
+        "path": "contracts/m.writ",
+        "sealed_sha256": null,
+        "state": "unsealed"
+      }
+    ],
+    "diagnostics": [
+      {
+        "code": "E_SEAL_UNSEALED",
+        "file": "contracts/m.writ",
+        "fix": "ask the human to review the contract and run `writ seal`",
+        "message": "contract `m` is not sealed (writ.lock does not list it)",
+        "module": "m"
+      }
+    ],
+    "enforced": false,
+    "signature": "no_lock",
+    "signer": null,
+    "timestamp": null
+  },
+  "seed": 7,
+  "summary": {
+    "by_code": {},
+    "contracts": 1,
+    "duration_ms": 0,
+    "errors": 0,
+    "failed": 0,
+    "functions": 1,
+    "laws": 0,
+    "passed": 1,
+    "runs": 1,
+    "violations": 0,
+    "warnings": 0
+  },
+  "writ": "0.1.0"
+}

@@ -71,8 +71,7 @@ message is enough) and ask the human to apply it and run `writ seal`.
    (they are part of the sealed contract).
 5. Respect the effects model: the only side effects are calls on the port parameters listed in
    `effects:`. No files, network, subprocesses, environment variables, clocks, or randomness inside
-   the function (`V_AMBIENT`). Do not mutate arguments unless declared `mut` (`V_INPUT_MUTATED`), and
-   do not return an object that shares mutable state with an argument (`V_ALIASED`).
+   the function (`V_AMBIENT`). Do not mutate arguments unless declared `mut` (`V_INPUT_MUTATED`); returning new structure that shares unchanged parts of an argument is fine.
 6. When it is green, tell the human what changed. If the contract leaves behavior open that you had
    to decide, say so and suggest they run `writ gaps`.
 

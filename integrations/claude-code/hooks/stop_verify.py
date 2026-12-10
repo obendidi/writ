@@ -3,6 +3,7 @@
 
 Runs `writ verify --json` in the project and blocks the agent from finishing while it fails,
 returning the failing codes and calls as the reason so the agent can fix the implementation.
+Reads the document described in docs/cli.md (`ok`, `diagnostics`, `contracts[].runs[]`, `seal`).
 
 * Does nothing outside a writ project (no writ.toml above the working directory).
 * Does nothing when `stop_hook_active` is true: Claude Code is already continuing because of
@@ -40,99 +41,103 @@ def find_root(start):
         current = parent
 
 
-def parse_json_output(text):
-    """The whole text as JSON, else the last JSON-looking line, else one object per line."""
-    text = text.strip()
-    if not text:
-        return None
+def parse_report(text):
+    """The `writ verify --json` document, or None when stdout is not that."""
     try:
-        return json.loads(text)
+        doc = json.loads(text)
     except ValueError:
-        pass
-    docs = []
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith(("{", "[")):
-            try:
-                docs.append(json.loads(line))
-            except ValueError:
-                continue
-    if not docs:
         return None
-    return docs[0] if len(docs) == 1 else docs
+    if isinstance(doc, dict) and doc.get("command") == "verify" and "ok" in doc:
+        return doc
+    return None
 
 
-def collect_failures(node, context=None, out=None):
-    """Failing items from any `writ ... --json` shape: diagnostics (`code`, `message`, `file`,
-    `line`) and reports (`contract`, `functions[].violations[]`, `laws[]`, `errors[]`)."""
-    context = context or {}
-    out = [] if out is None else out
-    if isinstance(node, list):
-        for item in node:
-            collect_failures(item, context, out)
-        return out
-    if not isinstance(node, dict):
-        return out
-
-    local = dict(context)
-    if isinstance(node.get("contract"), str):
-        local["contract"] = node["contract"]
-    if isinstance(node.get("module"), str) and "contract" not in local:
-        local["contract"] = node["module"]
-    if isinstance(node.get("name"), str) and (
-        "violations" in node or "status" in node
-    ):
-        local["name"] = node["name"]
-
-    code = node.get("code")
-    is_item = isinstance(code, str) and code[:2] in ("E_", "V_") and (
-        "message" in node or "call" in node
-    )
-    if is_item and node.get("severity", "error") != "warning":
-        out.append(
-            {
-                "code": code,
-                "contract": local.get("contract"),
-                "name": local.get("name"),
-                "file": node.get("file"),
-                "line": node.get("line"),
-                "message": node.get("message"),
-                "call": node.get("call"),
-                "clause": (node.get("clause") or {}).get("text") if isinstance(node.get("clause"), dict) else None,
-            }
-        )
-    for k, value in node.items():
-        if k in ("trace", "observed", "detail", "clause"):
-            continue
-        if isinstance(value, (list, dict)):
-            collect_failures(value, local, out)
-    return out
+def failures(doc):
+    """Everything that makes `ok` false, in the order an agent should fix it."""
+    items = []
+    for d in doc.get("diagnostics") or []:
+        if d.get("severity") == "error":
+            items.append(
+                {
+                    "code": d.get("code"),
+                    "where": "%s:%s" % (d.get("file"), d.get("line")),
+                    "message": d.get("message"),
+                    "fix": d.get("fix"),
+                }
+            )
+    for contract in doc.get("contracts") or []:
+        module = contract.get("module")
+        for run in contract.get("runs") or []:
+            failure = run.get("failure")
+            if failure:
+                items.append(
+                    {
+                        "code": failure.get("code"),
+                        "where": "%s [%s]" % (module, run.get("lang")),
+                        "message": failure.get("message"),
+                        "fix": failure.get("fix"),
+                    }
+                )
+            for error in run.get("errors") or []:
+                items.append(
+                    {"code": error.get("code"), "where": "%s [%s]" % (module, run.get("lang")), "message": error.get("message")}
+                )
+            for key in ("functions", "laws"):
+                for entry in run.get(key) or []:
+                    violations = entry.get("violations") or []
+                    for v in violations:
+                        clause = v.get("clause") or {}
+                        items.append(
+                            {
+                                "code": v.get("code"),
+                                "where": "%s.%s" % (module, entry.get("name")),
+                                "at": "%s:%s" % (v.get("file"), v.get("line")) if v.get("file") else None,
+                                "clause": clause.get("text"),
+                                "message": v.get("message"),
+                                "call": v.get("call"),
+                            }
+                        )
+                    if not violations and entry.get("status") in ("fail", "error"):
+                        items.append(
+                            {
+                                "code": "V_" + str(entry.get("status")).upper(),
+                                "where": "%s.%s" % (module, entry.get("name")),
+                                "message": "status %s with no violation reported" % entry.get("status"),
+                            }
+                        )
+    seal = doc.get("seal") or {}
+    if seal.get("enforced"):
+        for d in seal.get("diagnostics") or []:
+            items.append({"code": d.get("code"), "where": d.get("file"), "message": d.get("message"), "fix": d.get("fix")})
+    return items
 
 
 def format_item(index, item):
-    where = ""
-    if item.get("contract") or item.get("name"):
-        where = " " + ".".join(p for p in (item.get("contract"), item.get("name")) if p)
-    elif item.get("file"):
-        where = " %s%s" % (item["file"], (":%s" % item["line"]) if item.get("line") else "")
-    lines = ["%d. %s%s%s" % (index, item["code"], where, (": " + item["message"]) if item.get("message") else "")]
-    if item.get("clause"):
-        lines.append("   clause: %s" % item["clause"])
+    head = "%d. %s %s" % (index, item["code"], item.get("where") or "")
+    if item.get("message"):
+        head += ": " + item["message"]
+    lines = [head.rstrip()]
+    if item.get("at") and item.get("clause"):
+        lines.append("   contract %s: %s" % (item["at"], item["clause"]))
     if item.get("call"):
         lines.append("   failing call: %s" % item["call"])
+    if item.get("fix"):
+        lines.append("   fix: %s" % item["fix"])
     return "\n".join(lines)
 
 
 def build_reason(exit_code, stdout, stderr):
-    doc = parse_json_output(stdout)
-    failures = collect_failures(doc) if doc is not None else []
+    doc = parse_report(stdout)
+    items = failures(doc) if doc is not None else []
     head = "`writ verify` failed (exit %s), so the work is not finished." % exit_code
-    if failures:
-        shown = failures[:MAX_ITEMS]
+    if items:
+        shown = items[:MAX_ITEMS]
         body = "\n".join(format_item(i + 1, f) for i, f in enumerate(shown))
-        more = len(failures) - len(shown)
+        more = len(items) - len(shown)
         if more > 0:
             body += "\n... and %d more; run `writ verify` for the full list." % more
+        if doc.get("seed") is not None:
+            body += "\nseed %s (replay: writ verify --seed %s)" % (doc["seed"], doc["seed"])
     else:
         tail = (stderr.strip() or stdout.strip())[-1200:]
         body = tail or "(no output)"

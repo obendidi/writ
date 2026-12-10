@@ -38,6 +38,18 @@ sha256 = "%s"
 """ % ("ab" * 32, "cd" * 32)
 
 
+SNAPSHOTS = os.path.join(PLUGIN, "..", "..", "crates", "writ-cli", "tests", "snapshots")
+
+
+def snapshot(name):
+    """A `writ verify --json` document produced by the CLI's own tests."""
+    path = os.path.join(SNAPSHOTS, name)
+    if not os.path.isfile(path):
+        raise unittest.SkipTest("%s not found; the plugin is tested against the CLI's snapshots" % name)
+    with open(path) as f:
+        return json.load(f)
+
+
 def run_hook(script, payload, env=None, path_dirs=None):
     full_env = {"PATH": "/usr/bin:/bin"}
     if path_dirs:
@@ -130,6 +142,11 @@ class FileToolTests(ProjectCase):
     def test_lock_config_and_writ_dir_are_denied(self):
         for rel in ("writ.lock", "writ.toml", ".writ/allowed_signers", ".writ/sealed/ledger.writ", ".writ/new.txt"):
             self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, rel), "content": "x"}), "writ seal")
+
+    def test_installed_hook_copies_are_protected(self):
+        self.assertDenied(self.pre("Edit", {"file_path": os.path.join(self.root, ".claude/hooks/writ/pre_tool_use.py")}))
+        self.assertDenied(self.bash("rm -rf .claude/hooks/writ"))
+        self.assertAllowed(self.pre("Edit", {"file_path": os.path.join(self.root, ".claude/settings.local.json")}))
 
     def test_unsealed_draft_and_implementation_are_allowed(self):
         self.assertAllowed(self.pre("Write", {"file_path": os.path.join(self.root, "contracts/draft.writ"), "content": "x"}))
@@ -380,59 +397,64 @@ class StopHookTests(ProjectCase):
         with open(os.path.join(self.root, "cwd.txt")) as f:
             self.assertEqual(os.path.realpath(f.read().strip()), self.root)
 
-    def test_failing_report_blocks_with_code_and_call(self):
-        report = {
-            "runtime": {"lang": "python"},
-            "contract": "ledger",
-            "command": "verify",
-            "seed": 42,
-            "functions": [
-                {"name": "apply_batch", "status": "pass", "violations": []},
-                {
-                    "name": "fee",
-                    "status": "fail",
-                    "violations": [
-                        {
-                            "code": "V_ENSURES",
-                            "clause": {"kind": "ensures", "index": 0, "line": 37, "text": "result == fold(step, balances, txs)"},
-                            "message": "postcondition does not hold",
-                            "call": "fee(Transfer(src=\"a\", dst=\"b\", amount=10, fee_bps=30))",
-                            "observed": {"result": "1", "code": "V_NOT_A_FAILURE"},
-                        }
-                    ],
-                },
-            ],
-            "laws": [],
-            "errors": [],
-        }
-        code, out, _ = self.stop(self.fake_writ(1, json.dumps(report)))
+    def test_failing_report_blocks_with_code_clause_and_call(self):
+        doc = snapshot("verify_failed.json")
+        code, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
         self.assertEqual(code, 0)
         self.assertEqual(out["decision"], "block")
         reason = out["reason"]
-        self.assertIn("V_ENSURES", reason)
-        self.assertIn("ledger.fee", reason)
-        self.assertIn('fee(Transfer(src="a", dst="b", amount=10, fee_bps=30))', reason)
-        self.assertIn("result == fold(step, balances, txs)", reason)
-        self.assertNotIn("V_NOT_A_FAILURE", reason)
+        self.assertIn("1. V_ENSURES m.double: postcondition does not hold", reason)
+        self.assertIn("contract contracts/m.writ:6: result == x * 2", reason)
+        self.assertIn("failing call: double(3)", reason)
+        self.assertIn("seed 7 (replay: writ verify --seed 7)", reason)
         self.assertIn("ask the human", reason)
+        # Warnings and the not-enforced seal state are not failures.
+        self.assertNotIn("W_REQUIRES_RESTRICTIVE", reason)
+        self.assertNotIn("E_SEAL_UNSEALED", reason)
 
-    def test_diagnostics_array_blocks_and_warnings_are_ignored(self):
-        diags = [
-            {"code": "W_LAW_VACUOUS", "severity": "warning", "file": "contracts/a.writ", "line": 3, "message": "vacuous"},
-            {"code": "E_SEAL_CHANGED", "severity": "error", "file": "contracts/ledger.writ", "line": 0, "message": "contract changed"},
-        ]
-        _, out, _ = self.stop(self.fake_writ(1, json.dumps(diags)))
+    def test_enforced_seal_diagnostics_are_failures(self):
+        doc = snapshot("verify_ci_changed.json")
+        _, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
         self.assertEqual(out["decision"], "block")
-        self.assertIn("E_SEAL_CHANGED", out["reason"])
-        self.assertNotIn("W_LAW_VACUOUS", out["reason"])
+        self.assertIn("E_SEAL_CHANGED contracts/m.writ", out["reason"])
+        self.assertIn("fix: do not edit sealed contracts", out["reason"])
+
+    def test_contract_errors_and_runtime_failures_are_reported(self):
+        doc = {
+            "command": "verify", "ok": False, "exit_code": 1, "seed": 0,
+            "diagnostics": [
+                {"code": "E_UNKNOWN_NAME", "severity": "error", "file": "contracts/a.writ", "line": 5, "message": "unknown name `y`", "fix": "did you mean `f`?"},
+                {"code": "W_LAW_VACUOUS", "severity": "warning", "file": "contracts/a.writ", "line": 9, "message": "vacuous"},
+            ],
+            "contracts": [{"module": "m", "runs": [
+                {"lang": "python", "failure": {"code": "E_RUNTIME", "message": "the runtime exited with status 1", "fix": None}, "errors": [], "functions": [], "laws": []},
+                {"lang": "typescript", "failure": None, "errors": [{"code": "E_IMPORT", "message": "cannot import src/m.ts"}], "functions": [], "laws": []},
+            ]}],
+            "seal": None,
+        }
+        _, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
+        reason = out["reason"]
+        self.assertIn("E_UNKNOWN_NAME contracts/a.writ:5: unknown name `y`", reason)
+        self.assertIn("fix: did you mean `f`?", reason)
+        self.assertIn("E_RUNTIME m [python]", reason)
+        self.assertIn("E_IMPORT m [typescript]: cannot import src/m.ts", reason)
+        self.assertNotIn("W_LAW_VACUOUS", reason)
 
     def test_many_failures_are_capped_with_a_count(self):
-        diags = [{"code": "V_CRASH", "message": "boom %d" % i, "call": "f(%d)" % i} for i in range(7)]
-        _, out, _ = self.stop(self.fake_writ(1, json.dumps(diags)))
+        violations = [{"code": "V_CRASH", "message": "boom %d" % i, "call": "f(%d)" % i, "file": "contracts/m.writ", "line": i} for i in range(7)]
+        doc = {"command": "verify", "ok": False, "diagnostics": [], "seal": None,
+               "contracts": [{"module": "m", "runs": [{"lang": "python", "errors": [], "failure": None, "laws": [],
+                                                       "functions": [{"name": "f", "status": "fail", "violations": violations}]}]}]}
+        _, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
         self.assertIn("boom 0", out["reason"])
         self.assertIn("boom 2", out["reason"])
         self.assertNotIn("boom 3", out["reason"])
         self.assertIn("4 more", out["reason"])
+
+    def test_a_document_of_another_shape_falls_back_to_the_output(self):
+        _, out, _ = self.stop(self.fake_writ(1, json.dumps([{"code": "V_CRASH", "message": "old shape"}]), stderr="E_RUNTIME: boom"))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_RUNTIME: boom", out["reason"])
 
     def test_unparseable_failure_falls_back_to_the_output_tail(self):
         _, out, _ = self.stop(self.fake_writ(2, "not json at all", stderr="E_RUNTIME: python interpreter not found"))

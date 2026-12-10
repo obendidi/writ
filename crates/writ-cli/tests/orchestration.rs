@@ -403,6 +403,69 @@ fn a_contract_without_a_bind_warns_locally() {
     assert_eq!(doc["contracts"][0]["runs"].as_array().unwrap().len(), 0);
 }
 
+/// `writ verify --json` with the parts that vary between runs fixed, for snapshots that the
+/// Claude Code hook and the GitHub summary script are tested against.
+fn normalized(mut doc: Value) -> Value {
+    doc["summary"]["duration_ms"] = json!(0);
+    doc["notes"] = json!([]);
+    doc
+}
+
+fn pretty(doc: &Value) -> String {
+    serde_json::to_string_pretty(doc).unwrap() + "\n"
+}
+
+#[test]
+fn verify_json_snapshots_pin_the_shape_the_hooks_read() {
+    let dir = project("snap-json");
+    let o = verify(
+        &dir,
+        &fake_runtime("snap-fail", failing_report()),
+        &["--json", "--seed", "7"],
+    );
+    snapshot("verify_failed.json", &pretty(&normalized(json_out(&o))));
+    let o = verify(
+        &dir,
+        &fake_runtime("snap-pass", passing_report()),
+        &["--json", "--seed", "7"],
+    );
+    snapshot("verify_ok.json", &pretty(&normalized(json_out(&o))));
+    if sandbox_available() {
+        let o = verify(
+            &dir,
+            &fake_runtime("snap-ci", passing_report()),
+            &["--ci", "--json", "--seed", "7"],
+        );
+        snapshot(
+            "verify_ci_unsealed.json",
+            &pretty(&normalized(json_out(&o))),
+        );
+        let dir = project("snap-sealed");
+        seal_project(&dir);
+        std::fs::write(
+            dir.join("contracts/m.writ"),
+            CONTRACT.replace("== 4", "== 5"),
+        )
+        .unwrap();
+        let o = verify(
+            &dir,
+            &fake_runtime("snap-ci2", passing_report()),
+            &["--ci", "--json", "--seed", "7"],
+        );
+        let mut doc = normalized(json_out(&o));
+        // The signer's timestamp and hashes depend on when the test ran.
+        doc["seal"]["timestamp"] = json!("<timestamp>");
+        for c in doc["seal"]["contracts"].as_array_mut().unwrap() {
+            c["sealed_sha256"] = json!("<sha256>");
+            c["current_sha256"] = json!("<sha256>");
+        }
+        for d in doc["seal"]["diagnostics"].as_array_mut().unwrap() {
+            d["message"] = json!("<message>");
+        }
+        snapshot("verify_ci_changed.json", &pretty(&doc));
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // CI mode
 

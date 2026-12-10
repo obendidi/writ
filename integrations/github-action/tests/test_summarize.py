@@ -11,46 +11,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ACTION = os.path.dirname(HERE)
 SCRIPT = os.path.join(ACTION, "summarize.py")
 
-LOCK = """\
-format = 1
-writ_version = "0.1.0"
-signer = "alice@example.com"
-timestamp = "2026-12-10T12:00:00Z"
-signature = '''
------BEGIN SSH SIGNATURE-----
-AAAA
------END SSH SIGNATURE-----
-'''
+SNAPSHOTS = os.path.join(ACTION, "..", "..", "crates", "writ-cli", "tests", "snapshots")
 
-[[contract]]
-module = "ledger"
-path = "contracts/ledger.writ"
-sha256 = "%s"
-""" % ("ab" * 32)
 
-FAILING = {
-    "contract": "ledger",
-    "command": "verify",
-    "seed": 424242,
-    "functions": [
-        {"name": "apply_batch", "status": "pass", "cases": 200, "violations": []},
-        {
-            "name": "fee",
-            "status": "fail",
-            "cases": 12,
-            "violations": [
-                {
-                    "code": "V_ENSURES",
-                    "clause": {"kind": "ensures", "index": 0, "line": 37, "text": "result >= 0"},
-                    "message": "postcondition does not hold",
-                    "call": 'fee(Transfer(src="a", dst="b", amount=1, fee_bps=30))',
-                }
-            ],
-        },
-    ],
-    "laws": [{"name": "fee_never_negative", "status": "pass", "cases": 200, "violations": []}],
-    "errors": [],
-}
+def snapshot(name):
+    """A `writ verify --json` document produced by the CLI's own tests."""
+    path = os.path.join(SNAPSHOTS, name)
+    if not os.path.isfile(path):
+        raise unittest.SkipTest("%s not found; the summary is tested against the CLI's snapshots" % name)
+    with open(path) as f:
+        return f.read()
 
 
 def git(cwd, *args):
@@ -86,41 +56,56 @@ class SummaryTests(unittest.TestCase):
             return f.read()
 
     def test_passing_run(self):
-        self.write("writ.lock", LOCK)
-        text = self.run_summary(0, {"contract": "ledger", "seed": 7, "functions": [{"name": "fee", "status": "pass", "cases": 200}], "laws": []})
+        text = self.run_summary(0, snapshot("verify_ok.json"))
         self.assertIn("## writ verify: passed", text)
-        self.assertIn("Sealed by `alice@example.com` at 2026-12-10T12:00:00Z: 1 contract.", text)
-        self.assertIn("Replay with `writ verify --seed 7`", text)
-        self.assertIn("| ledger | fn | fee | pass | 200 |", text)
+        self.assertIn("There is no `writ.lock`: nothing is sealed.", text)
+        self.assertIn("Seed `7`. Replay with `writ verify --seed 7`.", text)
+        self.assertIn("| m | typescript | fn | double | pass | 200 |", text)
         self.assertNotIn("### Failures", text)
 
     def test_failing_run_lists_code_clause_and_call(self):
-        self.write("writ.lock", LOCK)
-        text = self.run_summary(1, FAILING)
+        text = self.run_summary(1, snapshot("verify_failed.json"))
         self.assertIn("## writ verify: failed (exit 1)", text)
-        self.assertIn("`V_ENSURES` ledger.fee: postcondition does not hold", text)
-        self.assertIn("clause: `result >= 0`", text)
-        self.assertIn("failing call: `fee(Transfer(src=\"a\", dst=\"b\", amount=1, fee_bps=30))`", text)
-        self.assertIn("Seed `424242`", text)
-        self.assertIn("| ledger | law | fee_never_negative | pass | 200 |", text)
-
-    def test_seal_diagnostics_in_a_diagnostics_array(self):
-        diags = [
-            {"code": "E_SEAL_SIGNATURE", "severity": "error", "file": "writ.lock", "line": 0, "message": "signature does not verify"},
-            {"code": "W_REQUIRES_RESTRICTIVE", "severity": "warning", "message": "only 2% satisfy requires"},
-        ]
-        text = self.run_summary(1, diags)
-        self.assertIn("`E_SEAL_SIGNATURE` writ.lock:0: signature does not verify", text)
+        self.assertIn("- `V_ENSURES` m.double: postcondition does not hold", text)
+        self.assertIn("contract contracts/m.writ:6: `result == x * 2`", text)
+        self.assertIn("failing call: `double(3)`", text)
+        self.assertIn("| m | typescript | law | double_is_even | pass | 200 |", text)
+        # Warnings and an unenforced seal are not failures.
         self.assertNotIn("W_REQUIRES_RESTRICTIVE", text)
-        self.assertIn("There is no `writ.lock`", text)
+        self.assertNotIn("E_SEAL_UNSEALED", text)
+
+    def test_enforced_seal_failures_show_signer_and_fix(self):
+        text = self.run_summary(1, snapshot("verify_ci_changed.json"))
+        self.assertIn("Sealed by `alice@example.com` at <timestamp>: 1 contract; signature valid.", text)
+        self.assertIn("- `E_SEAL_CHANGED` contracts/m.writ: <message>", text)
+        self.assertIn("fix: do not edit sealed contracts", text)
+        self.assertIn("Seed `7` (fresh for this run).", text)
+
+    def test_contract_errors_and_runtime_failures(self):
+        doc = {
+            "command": "verify", "ok": False, "exit_code": 2, "seed": 0, "ci": False, "notes": ["running without a sandbox"],
+            "diagnostics": [
+                {"code": "E_CI_CASES", "severity": "error", "file": "writ.toml", "line": 1, "message": "--ci needs at least 100 cases", "fix": "raise cases"},
+                {"code": "W_NO_BIND", "severity": "warning", "file": "x", "line": 1, "message": "no bind"},
+            ],
+            "contracts": [{"module": "m", "runs": [{"lang": "python", "failure": {"code": "E_RUNTIME", "message": "boom", "fix": None}, "errors": [], "functions": [], "laws": []}]}],
+            "seal": None,
+        }
+        text = self.run_summary(2, doc)
+        self.assertIn("- `E_CI_CASES` writ.toml:1: --ci needs at least 100 cases", text)
+        self.assertIn("- `E_RUNTIME` m [python]: boom", text)
+        self.assertNotIn("W_NO_BIND", text)
+        self.assertIn("> running without a sandbox", text)
 
     def test_unparseable_output_falls_back_to_stderr(self):
         text = self.run_summary(2, "not json", stderr="E_RUNTIME: no python\n")
         self.assertIn("failed (exit 2)", text)
         self.assertIn("E_RUNTIME: no python", text)
+        text = self.run_summary(1, json.dumps([{"code": "V_CRASH", "message": "old shape"}]), stderr="E_RUNTIME: odd\n")
+        self.assertIn("E_RUNTIME: odd", text)
 
     def test_notes_become_quotes(self):
-        text = self.run_summary(0, {}, notes="allowed_signers comes from the base branch.\nsecond line")
+        text = self.run_summary(0, snapshot("verify_ok.json"), notes="allowed_signers comes from the base branch.\nsecond line")
         self.assertIn("> allowed_signers comes from the base branch.", text)
         self.assertIn("> second line", text)
 
@@ -130,7 +115,7 @@ class SummaryTests(unittest.TestCase):
         git(self.dir, "config", "user.name", "t")
         git(self.dir, "config", "commit.gpgsign", "false")
         self.write("contracts/ledger.writ", "writ ledger\nfn fee(x: int) -> int\n")
-        self.write("writ.lock", LOCK)
+        self.write("writ.lock", "format = 1\n")
         self.write("src/ledger.py", "x = 1\n")
         git(self.dir, "add", "-A")
         git(self.dir, "commit", "-q", "-m", "base")
@@ -140,7 +125,7 @@ class SummaryTests(unittest.TestCase):
         self.write(".github/workflows/writ.yml", "name: x\n")
         git(self.dir, "add", "-A")
         git(self.dir, "commit", "-q", "-m", "change")
-        text = self.run_summary(1, FAILING, diff_range="base...HEAD")
+        text = self.run_summary(1, snapshot("verify_failed.json"), diff_range="base...HEAD")
         self.assertIn("### Protected files changed", text)
         self.assertIn("- `contracts/ledger.writ`", text)
         self.assertIn("- `.github/workflows/writ.yml`", text)
@@ -159,7 +144,7 @@ class SummaryTests(unittest.TestCase):
         git(self.dir, "add", "-A")
         git(self.dir, "commit", "-q", "-m", "one")
         git(self.dir, "commit", "-q", "--allow-empty", "-m", "two")
-        text = self.run_summary(0, {}, diff_range="HEAD~1..HEAD")
+        text = self.run_summary(0, snapshot("verify_ok.json"), diff_range="HEAD~1..HEAD")
         self.assertIn("No changes to contracts", text)
 
     def test_markdown_fence_in_diff_cannot_break_out(self):

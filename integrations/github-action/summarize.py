@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import subprocess
 import sys
 
@@ -38,76 +37,52 @@ def read(path):
 
 
 def parse_report(text):
-    text = text.strip()
-    if not text:
-        return None
+    """The `writ verify --json` document (docs/cli.md), or None when stdout is not that."""
     try:
-        return json.loads(text)
+        doc = json.loads(text)
     except ValueError:
-        pass
-    docs = []
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith(("{", "[")):
-            try:
-                docs.append(json.loads(line))
-            except ValueError:
-                continue
-    return docs if len(docs) > 1 else (docs[0] if docs else None)
+        return None
+    if isinstance(doc, dict) and doc.get("command") == "verify" and "ok" in doc:
+        return doc
+    return None
 
 
-def walk(node, context, failures, rows, seed):
-    """Collect failing items, per-function rows, and the seed from any writ JSON shape."""
-    if isinstance(node, list):
-        for item in node:
-            walk(item, context, failures, rows, seed)
-        return
-    if not isinstance(node, dict):
-        return
-    local = dict(context)
-    if isinstance(node.get("contract"), str):
-        local["contract"] = node["contract"]
-    if isinstance(node.get("seed"), int) and not isinstance(node.get("seed"), bool):
-        seed.append(node["seed"])
-    for kind in ("functions", "laws"):
-        for entry in node.get(kind) or []:
-            if isinstance(entry, dict) and isinstance(entry.get("name"), str):
-                rows.append(
-                    {
-                        "contract": local.get("contract", ""),
-                        "kind": "law" if kind == "laws" else "fn",
-                        "name": entry["name"],
-                        "status": entry.get("status", ""),
-                        "cases": entry.get("cases", ""),
-                    }
-                )
-    code = node.get("code")
-    if (
-        isinstance(code, str)
-        and code[:2] in ("E_", "V_")
-        and ("message" in node or "call" in node)
-        and node.get("severity", "error") != "warning"
-    ):
-        clause = node.get("clause")
-        failures.append(
-            {
-                "code": code,
-                "contract": local.get("contract", ""),
-                "name": local.get("name", ""),
-                "file": node.get("file", ""),
-                "line": node.get("line", ""),
-                "message": node.get("message", ""),
-                "call": node.get("call", ""),
-                "clause": clause.get("text", "") if isinstance(clause, dict) else "",
-            }
-        )
-    if isinstance(node.get("name"), str) and ("violations" in node or "status" in node):
-        local["name"] = node["name"]
-    for k, value in node.items():
-        if k in ("trace", "observed", "detail", "clause", "functions_index"):
-            continue
-        if isinstance(value, (list, dict)):
-            walk(value, local, failures, rows, seed)
+def collect(doc):
+    """(rows, failures) from the document: one row per function and law, one failure per
+    violation, runtime error, runtime failure, and error diagnostic."""
+    rows, failures = [], []
+    for d in doc.get("diagnostics") or []:
+        if d.get("severity") == "error":
+            failures.append(
+                {"code": d.get("code"), "where": "%s:%s" % (d.get("file"), d.get("line")), "message": d.get("message"), "fix": d.get("fix")}
+            )
+    for contract in doc.get("contracts") or []:
+        module = contract.get("module", "")
+        for run in contract.get("runs") or []:
+            lang = run.get("lang", "")
+            f = run.get("failure")
+            if f:
+                failures.append({"code": f.get("code"), "where": "%s [%s]" % (module, lang), "message": f.get("message"), "fix": f.get("fix")})
+            for e in run.get("errors") or []:
+                failures.append({"code": e.get("code"), "where": "%s [%s]" % (module, lang), "message": e.get("message")})
+            for key, kind in (("functions", "fn"), ("laws", "law")):
+                for entry in run.get(key) or []:
+                    rows.append(
+                        {"contract": module, "lang": lang, "kind": kind, "name": entry.get("name", ""),
+                         "status": entry.get("status", ""), "cases": entry.get("cases", "")}
+                    )
+                    for v in entry.get("violations") or []:
+                        clause = v.get("clause") or {}
+                        failures.append(
+                            {"code": v.get("code"), "where": "%s.%s" % (module, entry.get("name")),
+                             "at": "%s:%s" % (v.get("file"), v.get("line")) if v.get("file") else None,
+                             "clause": clause.get("text"), "message": v.get("message"), "call": v.get("call")}
+                        )
+    seal = doc.get("seal") or {}
+    if seal.get("enforced"):
+        for d in seal.get("diagnostics") or []:
+            failures.append({"code": d.get("code"), "where": d.get("file"), "message": d.get("message"), "fix": d.get("fix")})
+    return rows, failures
 
 
 def git_lines(args):
@@ -127,17 +102,6 @@ def changed_files(diff_range):
     return [line for line in (out or "").splitlines() if line]
 
 
-def lock_facts(text):
-    signer = re.search(r'^signer\s*=\s*"([^"]*)"', text, re.M)
-    stamp = re.search(r'^timestamp\s*=\s*"([^"]*)"', text, re.M)
-    paths = re.findall(r'^path\s*=\s*"([^"]*)"', text, re.M)
-    return {
-        "signer": signer.group(1) if signer else None,
-        "timestamp": stamp.group(1) if stamp else None,
-        "contracts": paths,
-    }
-
-
 def escape_cell(text):
     return str(text).replace("|", "\\|").replace("\n", " ")
 
@@ -149,36 +113,37 @@ def fence(text, lang=""):
     return "%s%s\n%s\n%s" % (ticks, lang, text.rstrip("\n"), ticks)
 
 
-def render(env, lock_text, diff_text, changed):
+def render(env, diff_text, changed):
     exit_code = env.get("WRIT_EXIT_CODE", "")
     report_text = read(env.get("WRIT_REPORT"))
     stderr_text = read(env.get("WRIT_STDERR")).strip()
-    report = parse_report(report_text)
-    failures, rows, seeds = [], [], []
-    if report is not None:
-        walk(report, {}, failures, rows, seeds)
-    passed = exit_code == "0"
-    lines = ["## writ verify: %s" % ("passed" if passed else "failed (exit %s)" % (exit_code or "unknown")), ""]
+    doc = parse_report(report_text)
+    rows, failures = collect(doc) if doc else ([], [])
+    passed = bool(doc["ok"]) if doc else exit_code == "0"
+    code = doc.get("exit_code", exit_code) if doc else exit_code
+    lines = ["## writ verify: %s" % ("passed" if passed else "failed (exit %s)" % (code if code != "" else "unknown")), ""]
 
     notes = [n for n in (env.get("WRIT_NOTES") or "").split("\n") if n.strip()]
+    notes += [str(n) for n in (doc or {}).get("notes") or []]
     for note in notes:
         lines.append("> %s" % note)
     if notes:
         lines.append("")
 
-    facts = lock_facts(lock_text)
-    if facts["signer"]:
+    seal = (doc or {}).get("seal") or {}
+    n_contracts = len(seal.get("contracts") or [])
+    if seal.get("signer"):
+        verdict = "signature valid" if seal.get("signature") == "valid" else "SIGNATURE DOES NOT VERIFY"
         lines.append(
-            "Sealed by `%s` at %s: %d contract%s."
-            % (facts["signer"], facts["timestamp"] or "an unknown time", len(facts["contracts"]), "" if len(facts["contracts"]) == 1 else "s")
+            "Sealed by `%s` at %s: %d contract%s; %s."
+            % (seal["signer"], seal.get("timestamp") or "an unknown time", n_contracts, "" if n_contracts == 1 else "s", verdict)
         )
-    elif lock_text:
-        lines.append("`writ.lock` could not be read.")
-    else:
+    elif doc:
         lines.append("There is no `writ.lock`: nothing is sealed.")
-    if seeds:
+    seed = (doc or {}).get("seed")
+    if seed is not None:
         lines.append("")
-        lines.append("Seed `%d` (fresh for this run). Replay with `writ verify --seed %d`." % (seeds[0], seeds[0]))
+        lines.append("Seed `%s`%s. Replay with `writ verify --seed %s`." % (seed, " (fresh for this run)" if doc.get("ci") else "", seed))
     lines.append("")
 
     touched = sorted(f for f in changed if f.endswith(".writ") or f.startswith(PROTECTED) or f in PROTECTED)
@@ -204,12 +169,11 @@ def render(env, lock_text, diff_text, changed):
     if rows:
         lines.append("### Results")
         lines.append("")
-        lines.append("| Contract | | Name | Status | Cases |")
-        lines.append("|---|---|---|---|---|")
+        lines.append("| Contract | Language | | Name | Status | Cases |")
+        lines.append("|---|---|---|---|---|---|")
         for r in rows:
             lines.append(
-                "| %s | %s | %s | %s | %s |"
-                % tuple(escape_cell(x) for x in (r["contract"], r["kind"], r["name"], r["status"], r["cases"]))
+                "| %s |" % " | ".join(escape_cell(x) for x in (r["contract"], r["lang"], r["kind"], r["name"], r["status"], r["cases"]))
             )
         lines.append("")
 
@@ -217,12 +181,13 @@ def render(env, lock_text, diff_text, changed):
         lines.append("### Failures")
         lines.append("")
         for f in failures[:MAX_FAILURES]:
-            where = ".".join(p for p in (f["contract"], f["name"]) if p) or ("%s:%s" % (f["file"], f["line"]) if f["file"] else "")
-            lines.append("- `%s` %s%s" % (f["code"], where, (": " + f["message"]) if f["message"] else ""))
-            if f["clause"]:
-                lines.append("  - clause: `%s`" % f["clause"].replace("`", "'"))
-            if f["call"]:
+            lines.append("- `%s` %s%s" % (f["code"], f.get("where") or "", (": " + f["message"]) if f.get("message") else ""))
+            if f.get("clause"):
+                lines.append("  - contract %s: `%s`" % (f.get("at") or "", f["clause"].replace("`", "'")))
+            if f.get("call"):
                 lines.append("  - failing call: `%s`" % f["call"].replace("`", "'"))
+            if f.get("fix"):
+                lines.append("  - fix: %s" % f["fix"])
         if len(failures) > MAX_FAILURES:
             lines.append("- ... and %d more" % (len(failures) - MAX_FAILURES))
         lines.append("")
@@ -247,7 +212,7 @@ def main():
         cap = 200 * 1024
     if len(diff_text.encode("utf-8")) > cap:
         diff_text = diff_text.encode("utf-8")[:cap].decode("utf-8", "ignore") + "\n... diff truncated ...\n"
-    text = render(env, read("writ.lock"), diff_text, changed_files(diff_range))
+    text = render(env, diff_text, changed_files(diff_range))
     target = env.get("GITHUB_STEP_SUMMARY")
     if target:
         with open(target, "a", encoding="utf-8") as f:

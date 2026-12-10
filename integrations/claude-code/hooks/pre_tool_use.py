@@ -4,7 +4,8 @@
 Denies agent tool calls that would change what a human sealed:
 
 * Edit / Write / MultiEdit / NotebookEdit on a sealed contract (a path listed in writ.lock),
-  on writ.lock, on writ.toml of a sealed project, or anywhere under .writ/.
+  on writ.lock, on writ.toml of a sealed project, anywhere under .writ/, or on the copy of these
+  hooks in .claude/hooks/writ/.
 * Bash commands that run `writ seal`, run `ssh-keygen -Y sign`, or obviously write to those
   paths (redirects, tee, sed -i, mv/cp/rm, dd, git checkout/restore, inline scripts).
 
@@ -89,6 +90,8 @@ class Project:
         self.config = os.path.join(root, "writ.toml")
         self.has_lock = os.path.isfile(self.lock)
         self.writ_dir = key(os.path.join(root, ".writ"))
+        # The copy of these hooks that `writ init --agent claude` installs into the project.
+        self.hook_dir = key(os.path.join(root, ".claude", "hooks", "writ"))
         self.sealed = {}
         self.sealed_unreadable = False
         if self.has_lock:
@@ -135,13 +138,15 @@ class Project:
             return ("lock", "writ.toml")
         if k == self.writ_dir or k.startswith(self.writ_dir + os.sep):
             return ("lock", os.path.relpath(path, self.root))
+        if k == self.hook_dir or k.startswith(self.hook_dir + os.sep):
+            return ("lock", os.path.relpath(path, self.root))
         return None
 
     def covers(self, path):
         """True when `path` is a directory that contains something protected."""
         k = key(path)
         prefix = k.rstrip(os.sep) + os.sep
-        protected = list(self.sealed) + self.extra + [key(self.lock), self.writ_dir]
+        protected = list(self.sealed) + self.extra + [key(self.lock), self.writ_dir, self.hook_dir]
         if self.has_lock:
             protected.append(key(self.config))
         return any(p == k or p.startswith(prefix) for p in protected)
