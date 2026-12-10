@@ -16,7 +16,7 @@ boundary.
 ## The rules
 
 1. **Never edit a sealed contract.** A contract is sealed when `writ.lock` lists it. Do not edit
-   `writ.lock`, `writ.toml`, or anything under `.writ/` either.
+   `writ.lock`, `writ.toml`, `.venv/`, or anything under `.writ/` either.
 2. **Never run `writ seal`**, and never run `ssh-keygen -Y sign`. Only the human seals. Hooks block
    these, but do not try to find the edge of the hook; it is a convenience, and CI is the real gate.
 3. **If a sealed contract seems wrong, stop and ask the human.** Say which clause, show the failing

@@ -615,7 +615,9 @@ fn check_entry(out: &mut Vec<Value>, entry: &Value, name: &str, kind: &str, e: &
         ));
         return;
     };
-    let all_discarded = cases > 0 && discarded >= cases;
+    // Both runtimes count `cases` as the ones evaluated and `discarded` separately, so a run in which
+    // nothing was ever evaluated has zero cases and some discards.
+    let all_discarded = cases == 0 && discarded > 0;
     let finite =
         kind == "function" && finite_domain(e.ir, name).is_some_and(|n| n <= u64::from(e.cases));
     let needed = if finite { 1 } else { u64::from(e.cases) };
@@ -635,7 +637,7 @@ fn check_entry(out: &mut Vec<Value>, entry: &Value, name: &str, kind: &str, e: &
     if !e.ci {
         return;
     }
-    if all_discarded || (kind == "law" && cases > 0 && cases - discarded.min(cases) == 0) {
+    if all_discarded {
         out.push(problem(
             "E_REPORT_VACUOUS",
             format!("{kind} `{name}` never ran: every generated case was discarded, so nothing was checked"),

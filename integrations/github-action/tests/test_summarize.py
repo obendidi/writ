@@ -69,7 +69,7 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("- `V_ENSURES` m.double: postcondition does not hold", text)
         self.assertIn("contract contracts/m.writ:6: `result == x * 2`", text)
         self.assertIn("failing call: `double(3)`", text)
-        self.assertIn("| m | typescript | law | double_is_even | pass | 200 |", text)
+        self.assertIn("| m | typescript | law | double_is_even | pass | 0 |", text)
         # Warnings and an unenforced seal are not failures.
         self.assertNotIn("W_REQUIRES_RESTRICTIVE", text)
         self.assertNotIn("E_SEAL_UNSEALED", text)

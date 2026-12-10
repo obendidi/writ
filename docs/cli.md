@@ -45,7 +45,18 @@ writ verify [module|fn|law ...] [--seed N] [--cases N] [--timeout-ms N]
 3. Prints, per violation: the code, the contract file, line, and clause text, the failing `call` in Writ
    syntax, what was observed (result or raise, port calls), the comparison detail, and trace lines;
    then warnings; then one summary line with the seed to replay.
-4. Reports the seal state. A local run only warns about drift; `--ci` fails on it.
+4. Holds each runtime's report against the contract before believing it (see "Reports are checked"
+   below). A report that does not cover the contract is an error, never a pass.
+5. Reports the seal state. A local run only warns about drift; `--ci` fails on it.
+
+Contracts sit directly in the contracts directory. A `.writ` file below it is not loaded by the checker,
+so `verify`, `lint`, `gaps`, `status`, `compile`, and `seal` stop with `E_CONTRACT_NESTED` instead of
+silently skipping it.
+
+Text that came from a runtime (messages, calls, values, trace lines) is printed with control, zero-width,
+and direction-changing characters escaped (`\x1b`, `\u{202e}`), and every line after the first of a
+multi-line value starts with `    | `, so a value cannot clear the screen or forge a summary line. `--json`
+keeps the text as it came; JSON escapes it.
 
 Defaults: seed `0`, cases and timeout from `writ.toml`. `--impl FILE` verifies that file instead of the
 contract's bind (one module; the language comes from `--lang` or the extension) and is how seeded bugs
@@ -59,14 +70,40 @@ and candidate implementations are tried.
   contracts (`E_NO_CONTRACTS`);
 - requires a clean seal: `writ.lock` signature valid against `allowed_signers`, and nothing changed,
   missing, or unsealed (`E_SEAL_*`);
-- treats a contract with no bind as an error (`E_NO_BIND`) instead of a warning.
+- treats a contract with no bind as an error (`E_NO_BIND`) instead of a warning;
+- runs the Python runtime only in the writ-managed environment (below), and requires every function entry
+  to carry `returned` (below).
 
-The Python runtime uses the project's interpreter (`[python] interpreter`, then `.venv/bin/python`, then
-`python3`) when it has the Hypothesis version the runtime pins; otherwise a writ-managed environment built
-once with `uv` under the user cache directory (`$WRIT_CACHE_DIR`, `$XDG_CACHE_HOME/writ`,
-`~/Library/Caches/writ`, or `~/.cache/writ`). The TypeScript runtime needs Node 26 or newer. Runtimes are
-found with `--runtime-dir`, `$WRIT_RUNTIME_DIR`, the directory next to the binary, or (debug builds) the
-source tree.
+The Python runtime runs in a writ-managed environment: Python 3.11 or newer with the pinned Hypothesis,
+built once with `uv` under the user cache directory (`$WRIT_CACHE_DIR`, `$XDG_CACHE_HOME/writ`,
+`~/Library/Caches/writ`, or `~/.cache/writ`). `uv` runs in the cache directory, never the project, and
+installs wheels only. Under `--ci` that is the only interpreter: a committed `.venv` or `[python]
+interpreter` is code the change under test controls, so it is ignored (with a note). Locally the project's
+interpreter (`[python] interpreter`, then `.venv/bin/python`, then `python3` on `PATH`) is used when it
+already has the pinned Hypothesis, with a note saying so. Either way the interpreter runs inside the
+sandbox, and the directories it may read and execute come from its path and `pyvenv.cfg`, never from what
+it prints about itself. The TypeScript runtime needs Node 26 or newer. Runtimes are found with
+`--runtime-dir`, `$WRIT_RUNTIME_DIR`, the directory next to the binary, or (debug builds) the source tree.
+
+#### Reports are checked
+
+The runtime's report is evidence from code the change under test can influence, so the CLI holds it against
+what it asked for. Each problem is an entry in the run's `errors` (exit 1):
+
+| Code | Meaning |
+|---|---|
+| `E_REPORT_MISSING` | A function or law of the contract (or of the names asked for) is not in the report. A report that lists nothing is this error twice. |
+| `E_REPORT_UNKNOWN`, `E_REPORT_DUPLICATE` | The report lists a name the contract does not have, or one twice. |
+| `E_REPORT_SHORT` | A passing function or law ran fewer cases than requested. Functions whose inputs are finite (`bool`, enums without fields, optionals and tuples of those, no parameters) need at least one. |
+| `E_REPORT_MISMATCH` | The report is for another contract, command, language, or seed than the run's. |
+| `E_REPORT_INVALID` | An unknown status, a missing case count, a passing entry that lists violations, or `returned` larger than `cases`. |
+| `E_REPORT_VACUOUS` | (`--ci`) Every generated case of a function or law was discarded (`cases` 0, `discarded` above 0), so nothing was checked. |
+| `E_REPORT_FIELD` | (`--ci`) A function entry has no `returned`. |
+| `E_REPORT_NO_RETURN` | (`--ci`) `returned` is 0 for a function with `ensures` clauses: every generated case raised, so its postconditions were never evaluated. |
+
+`cases` is the number of cases that were evaluated; `discarded` counts the ones thrown away (for example by
+`requires`). `returned` (function entries only) is the number of evaluated cases on which the function
+returned normally, so its `ensures` clauses ran.
 
 ### `writ lint`
 
@@ -89,7 +126,9 @@ Then: check the contracts, show what changed since the last seal (diffs come fro
 needed), print warnings (invisible characters, an unverifiable previous seal) and weak-contract lint
 findings, offer to create `.writ/allowed_signers` with your key the first time, ask for confirmation, and
 sign. `--key FILE` and `--signer PRINCIPAL` override `git config user.signingkey` and `user.email`;
-`--no-lint` skips the linter.
+`--no-lint` skips the linter. A seal is bound to the project id in `writ.toml` (`[writ] project`, written by
+`writ init`; the first `writ seal` adds one) and includes the hash of `writ.toml`, so a lock copied from
+another project does not verify and changing the settings needs a new seal.
 
 ### `writ mcp`
 
@@ -168,6 +207,8 @@ One JSON object on stdout. Hooks and the GitHub Action read exactly these fields
     "signature": "no_lock",
     "signer": null,
     "timestamp": null,
+    "project": null,
+    "config": null,
     "contracts": [{"module": "m", "path": "contracts/m.writ", "state": "unsealed", "sealed_sha256": null, "current_sha256": "..."}],
     "diagnostics": [{"code": "E_SEAL_UNSEALED", "module": "m", "file": "contracts/m.writ", "message": "...", "fix": "..."}]
   },
@@ -183,10 +224,11 @@ One JSON object on stdout. Hooks and the GitHub Action read exactly these fields
   `law`), and `name`.
 - `run.failure` is set instead of results when the runtime could not produce a report: `{code, message,
   fix}` with code `E_RUNTIME`, `E_RUNTIME_SETUP`, or `E_SANDBOX_REQUIRED`. `run.errors` are problems the
-  runtime reported itself (`E_IMPORT`, `E_MISSING_FN`, `E_EVAL`).
+  runtime reported itself (`E_IMPORT`, `E_MISSING_FN`, `E_EVAL`) and the `E_REPORT_*` problems above.
 - `seal.signature` is `valid`, `invalid`, or `no_lock`; `seal.state` per contract is `sealed`, `changed`,
-  `missing`, or `unsealed`. `seal.enforced` is true with `--ci`; only then do seal diagnostics make `ok`
-  false.
+  `missing`, or `unsealed`. `seal.config` is the same state for `writ.toml`, which is sealed with the
+  contracts, and `seal.project` the project id the lock is bound to. `seal.enforced` is true with `--ci`;
+  only then do seal diagnostics make `ok` false.
 - `diagnostics` holds contract checks (errors and warnings) and refusals (`E_CI_CASES`, `E_NO_BIND`, ...),
   as in `writ check --json`. When the run stops early (contract errors, a refusal) `contracts` is empty.
 - `notes` are setup messages, such as building the Python environment or running without a sandbox.
@@ -199,6 +241,8 @@ One JSON object on stdout. Hooks and the GitHub Action read exactly these fields
 | `E_RUNTIME_SETUP` | No runtime directory, interpreter, `uv`, or Node 26+ to run it with. |
 | `E_SANDBOX_REQUIRED` | `--ci` without a sandbox tool (`sandbox-exec` or `bwrap`), or `--ci --no-sandbox`. |
 | `E_CI_CASES`, `E_CI_IMPL`, `E_NO_CONTRACTS`, `E_NO_BIND` | `--ci` refusals. |
+| `E_REPORT_*` | The runtime's report does not hold up against the contract (above). |
+| `E_CONTRACT_NESTED` | A `.writ` file below the contracts directory, where contracts are not loaded. |
 | `E_GAPS_NO_TTY`, `E_GAPS_NONE`, `E_GAPS_STALE`, `E_GAPS_EDIT` | `writ gaps --answer` refusals. |
-| `E_SEAL_*` | See `docs/trust.md`. |
+| `E_SEAL_*` | See `docs/trust.md`, including `E_SEAL_PROJECT` (the lock belongs to another project) and `E_SEAL_CHANGED` on `writ.toml`. |
 | `E_USE` | A name that is no module, function, or law (with the nearest suggestion). |

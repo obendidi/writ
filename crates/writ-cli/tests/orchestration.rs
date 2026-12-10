@@ -113,7 +113,7 @@ fn failing_report() -> Value {
             }],
             "warnings": [{"code": "W_REQUIRES_RESTRICTIVE", "message": "only 2% of generated inputs satisfy requires"}],
         }],
-        "laws": [{"name": "double_is_even", "status": "pass", "cases": 200, "discarded": 200, "violations": [], "warnings": [{"code": "W_LAW_VACUOUS", "message": "every case was discarded"}]}],
+        "laws": [{"name": "double_is_even", "status": "pass", "cases": 0, "discarded": 200, "violations": [], "warnings": [{"code": "W_LAW_VACUOUS", "message": "every case was discarded"}]}],
     }})
 }
 
@@ -671,8 +671,8 @@ fn ci_fails_when_postconditions_were_never_evaluated() {
         (
             "vacuous",
             report_with(|r| {
-                r["functions"][0]["discarded"] = json!(200);
-                r["laws"][0]["discarded"] = json!(200);
+                r["laws"][0]["cases"] = json!(0);
+                r["laws"][0]["discarded"] = json!(459);
             }),
             "E_REPORT_VACUOUS",
         ),

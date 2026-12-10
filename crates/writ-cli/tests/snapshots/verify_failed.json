@@ -71,7 +71,7 @@
           "lang": "typescript",
           "laws": [
             {
-              "cases": 200,
+              "cases": 0,
               "discarded": 200,
               "name": "double_is_even",
               "status": "pass",

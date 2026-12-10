@@ -8,7 +8,7 @@ case. No model is involved in checking.
 ### Rules
 
 - Never edit a sealed contract (one listed in `writ.lock`), `writ.lock`, `writ.toml`, or anything under
-  `.writ/`. Never change a `bind` line.
+  `.writ/`, or `.venv/`. Never change a `bind` line.
 - Never run `writ seal` or `ssh-keygen -Y sign`. Only the human seals.
 - If a sealed contract looks wrong, stop and ask the human. Name the clause, show the failing case, and
   propose the contract change. Do not work around it in the implementation or special-case the
