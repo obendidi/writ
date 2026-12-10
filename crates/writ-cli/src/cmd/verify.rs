@@ -34,7 +34,8 @@ pub struct Args {
     #[arg(long, value_name = "MS")]
     pub timeout_ms: Option<u32>,
     /// Verify this file instead of the contract's bind (one module; for seeded bugs and
-    /// candidates). Refused with `--ci`.
+    /// candidates). A relative path is taken from `--root` when given, else from the current
+    /// directory. Refused with `--ci`.
     #[arg(long = "impl", value_name = "FILE")]
     pub impl_file: Option<PathBuf>,
     /// Language of `--impl`: python or typescript (default: from the file extension).
@@ -140,7 +141,7 @@ pub fn execute(ctx: &Ctx, args: &Args) -> Outcome {
     }
 
     // The override: one module, one language.
-    let override_impl = match resolve_override(args, &project, &selection.modules, &cfile) {
+    let override_impl = match resolve_override(ctx, args, &project, &selection.modules, &cfile) {
         Ok(o) => o,
         Err(d) => return early(args, vec![d], 2, started, None),
     };
@@ -331,6 +332,7 @@ type Override = Option<(Lang, PathBuf)>;
 
 #[allow(clippy::result_large_err)]
 fn resolve_override(
+    ctx: &Ctx,
     args: &Args,
     project: &Project,
     modules: &[String],
@@ -372,7 +374,12 @@ fn resolve_override(
             .with_fix("pass --lang python or --lang typescript")
         })?,
     };
-    let absolute = super::check::absolute(path);
+    // A relative path belongs to the project named by `--root`; without `--root` it is relative to
+    // the directory the command runs in.
+    let absolute = match &ctx.root {
+        Some(root) if path.is_relative() => super::check::absolute(root).join(path),
+        _ => super::check::absolute(path),
+    };
     if !absolute.is_file() {
         return Err(Diagnostic::global(
             "E_USE",

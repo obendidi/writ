@@ -167,6 +167,53 @@ fn passing_run_prints_a_summary_and_exits_zero() {
 }
 
 #[test]
+fn a_relative_impl_is_resolved_against_root_when_root_is_given() {
+    let dir = project("impl-root");
+    std::fs::write(dir.join("src/candidate.ts"), "export const x = 1;\n").unwrap();
+    let elsewhere = unique("impl-root-cwd");
+    let rt = fake_runtime("impl-root", passing_report());
+    let rt_arg = rt.display().to_string();
+    let root_arg = dir.display().to_string();
+    let run = |cwd: &Path, args: &[&str]| {
+        let mut all = vec!["verify", "m", "--runtime-dir", rt_arg.as_str(), "--json"];
+        all.extend_from_slice(args);
+        writ(cwd, &all)
+    };
+
+    // From another directory, `--root` names the project and the path is relative to it.
+    let o = run(
+        &elsewhere,
+        &["--root", &root_arg, "--impl", "src/candidate.ts"],
+    );
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+    let doc = json_out(&o);
+    assert_eq!(
+        doc["contracts"][0]["runs"][0]["impl"], "src/candidate.ts",
+        "{doc}"
+    );
+
+    // A file that exists only beside the current directory is not found under `--root`.
+    std::fs::create_dir_all(elsewhere.join("src")).unwrap();
+    std::fs::write(elsewhere.join("src/local.ts"), "export const y = 1;\n").unwrap();
+    let o = run(&elsewhere, &["--root", &root_arg, "--impl", "src/local.ts"]);
+    assert_eq!(o.status.code(), Some(2), "{}", out(&o));
+    assert!(
+        out(&o).contains("--impl src/local.ts is not a file"),
+        "{}",
+        out(&o)
+    );
+
+    // Without `--root` the path is relative to the current directory, as before.
+    let o = run(&dir, &["--impl", "src/candidate.ts"]);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+
+    // An absolute path ignores `--root`.
+    let absolute = dir.join("src/candidate.ts").display().to_string();
+    let o = run(&elsewhere, &["--root", &root_arg, "--impl", &absolute]);
+    assert_eq!(o.status.code(), Some(0), "{}", out(&o));
+}
+
+#[test]
 fn failure_report_shows_everything_an_agent_needs() {
     let dir = project("fail");
     let rt = fake_runtime("fail", failing_report());

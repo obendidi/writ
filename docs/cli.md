@@ -60,7 +60,8 @@ keeps the text as it came; JSON escapes it.
 
 Defaults: seed `0`, cases and timeout from `writ.toml`. `--impl FILE` verifies that file instead of the
 contract's bind (one module; the language comes from `--lang` or the extension) and is how seeded bugs
-and candidate implementations are tried.
+and candidate implementations are tried. A relative `FILE` is taken from `--root` when that flag is
+given, and from the current directory otherwise; an absolute `FILE` is used as is.
 
 `--ci` additionally:
 
