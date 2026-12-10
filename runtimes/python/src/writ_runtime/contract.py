@@ -147,7 +147,9 @@ class Contract:
         self.fns: dict = ir.get("fns", {})
         self.laws_ir: list = ir.get("laws", [])
         self.binds: list = ir.get("binds", [])
-        self._source = self._load_source()
+        self._sources: dict[str, bytes | None] = {}
+        self._node_origin: dict[int, str] = {}
+        self._index_origins()
         self.compiler = Compiler(self)
         self._named: dict[str, T] = {}
         self._texpr_cache: dict[int, T] = {}
@@ -156,27 +158,64 @@ class Contract:
 
     # ---- source text -------------------------------------------------------------------------
 
-    def _load_source(self) -> bytes | None:
+    def _index_origins(self):
+        """Imported declarations keep the spans of their own file (runtime protocol section 1), so every
+        IR node is mapped to the module whose source its span refers to."""
+        origins = self.ir.get("origins") or {}
+
+        def mark(x, module):
+            if isinstance(x, dict):
+                self._node_origin[id(x)] = module
+                for k, v in x.items():
+                    if k != "span":
+                        mark(v, module)
+            elif isinstance(x, list):
+                for v in x:
+                    mark(v, module)
+
+        for table in (self.types, self.enums, self.ports, self.defs, self.fns):
+            for name, decl in table.items():
+                origin = origins.get(name, self.module)
+                if origin != self.module:
+                    mark(decl, origin)
+
+    def _source_of(self, module: str) -> bytes | None:
+        if module in self._sources:
+            return self._sources[module]
+        data = None
         src = self.ir.get("source") or {}
-        path = src.get("path")
+        path = self.file_of_module(module)
+        if path:
+            full = path if os.path.isabs(path) else os.path.join(self.root, path)
+            try:
+                with open(full, "rb") as f:
+                    data = f.read()
+            except OSError:
+                data = None
+            sha = src.get("sha256") if module == self.module else None
+            if data is not None and sha and hashlib.sha256(data).hexdigest() != sha:
+                data = None
+        self._sources[module] = data
+        return data
+
+    def file_of_module(self, module: str) -> str | None:
+        """Contract file of a module: this module's `source.path`, or a sibling `<module>.writ`."""
+        path = (self.ir.get("source") or {}).get("path")
         if not path:
             return None
-        full = path if os.path.isabs(path) else os.path.join(self.root, path)
-        try:
-            with open(full, "rb") as f:
-                data = f.read()
-        except OSError:
-            return None
-        sha = src.get("sha256")
-        if sha and hashlib.sha256(data).hexdigest() != sha:
-            return None
-        return data
+        if module == self.module:
+            return path
+        return os.path.join(os.path.dirname(path), f"{module}.writ").replace(os.sep, "/")
+
+    def file_of(self, node: dict) -> str | None:
+        return self.file_of_module(self._node_origin.get(id(node), self.module))
 
     def text_of(self, node: dict) -> str:
         span = node.get("span") or {}
-        if self._source is not None and span.get("end", 0) > span.get("start", 0):
+        source = self._source_of(self._node_origin.get(id(node), self.module))
+        if source is not None and span.get("end", 0) > span.get("start", 0):
             try:
-                return self._source[span["start"] : span["end"]].decode("utf-8")
+                return source[span["start"] : span["end"]].decode("utf-8")
             except (UnicodeDecodeError, IndexError):
                 pass
         if "e" in node:
@@ -196,6 +235,12 @@ class Contract:
         if node.get("s") == "return":
             return "return " + unparse(node["value"])
         return ""
+
+    def eval_error(self, node: dict, message: str) -> EvalError:
+        """An `E_EVAL` located at `node`, in whichever contract file it comes from."""
+        e = EvalError((node.get("span") or {}).get("line", 0), message, self.text_of(node))
+        e.file = self.file_of(node)
+        return e
 
     # ---- binds -------------------------------------------------------------------------------
 

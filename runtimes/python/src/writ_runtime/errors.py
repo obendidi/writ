@@ -6,11 +6,12 @@ from __future__ import annotations
 class EvalError(Exception):
     """A contract expression failed to evaluate (`E_EVAL`): a contract bug, never the implementation's."""
 
-    def __init__(self, line: int, message: str, text: str | None = None):
+    def __init__(self, line: int, message: str, text: str | None = None, file: str | None = None):
         super().__init__(message)
         self.line = line
         self.message = message
         self.text = text
+        self.file = file  # contract file the line refers to; None means the verified module
 
 
 class ImplSignal(Exception):

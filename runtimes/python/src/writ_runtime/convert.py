@@ -221,22 +221,22 @@ class Converter:
             return bool(t.pred(e))
         except EvalError as err:
             if not err.line:
-                err.line = t.pred_ir["span"]["line"]
-                err.text = t.text
+                located = self.c.eval_error(t.pred_ir, err.message)
+                err.line, err.text, err.file = located.line, located.text, located.file
             raise
         except Exception as ex:  # noqa: BLE001
-            raise EvalError(t.pred_ir["span"]["line"], f"{type(ex).__name__}: {ex}", t.text) from None
+            raise self.c.eval_error(t.pred_ir, f"{type(ex).__name__}: {ex}") from None
 
     def check_invariant(self, t: TRecord, rec: Record) -> bool:
         try:
             return bool(t.invariant({"it": rec, "@ctx": NO_CALLS}))
         except EvalError as err:
             if not err.line:
-                err.line = t.invariant_ir["span"]["line"]
-                err.text = t.invariant_text
+                located = self.c.eval_error(t.invariant_ir, err.message)
+                err.line, err.text, err.file = located.line, located.text, located.file
             raise
         except Exception as ex:  # noqa: BLE001
-            raise EvalError(t.invariant_ir["span"]["line"], f"{type(ex).__name__}: {ex}", t.invariant_text) from None
+            raise self.c.eval_error(t.invariant_ir, f"{type(ex).__name__}: {ex}") from None
 
     def conforms(self, t: T, v, env: dict | None = None) -> bool:
         """Whether a contract value satisfies a type's refinements (structure is assumed)."""

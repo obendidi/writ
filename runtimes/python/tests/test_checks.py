@@ -454,3 +454,30 @@ def test_impl_override_and_only(project):
     assert [f["name"] for f in r["functions"]] == ["f"]
     assert r["functions"][0]["bound_to"] == "alt.py:f"
     assert codes(r) == {"V_ENSURES"}
+
+
+def test_imported_declarations_use_their_own_file(project):
+    from writ_ir_builder import build_ir_from_file
+
+    p = project(
+        """
+        fn f(x: Cents) -> int:
+            ensures:
+                result == cut(x)
+        """,
+        "def f(x):\n    return 100 // x if x else 0\n",
+        module="shop",
+        impl_path="src/shop.py",
+    )
+    p.write("contracts/money.writ", "writ money\n\ntype Cents = int where it >= 0\n\ndef cut(x: Cents) -> int:\n    return 100 // x\n")
+    money = build_ir_from_file(p.root / "contracts" / "money.writ", p.root)
+    ir = p.ir()
+    ir["types"]["Cents"] = money["types"]["Cents"]
+    ir["defs"]["cut"] = money["defs"]["cut"]
+    ir["origins"].update({"Cents": "money", "cut": "money"})
+    r = api.verify(ir, str(p.root), cases=40)
+    f = only_fn(r)
+    assert f["violations"] == [] and f["status"] == "error"
+    (e,) = r["errors"]
+    assert (e["file"], e["line"], e["detail"]) == ("contracts/money.writ", 6, "return 100 // x")
+    assert e["message"].startswith("contracts/money.writ:6 failed to evaluate: ZeroDivisionError")

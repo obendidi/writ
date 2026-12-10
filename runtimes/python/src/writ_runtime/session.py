@@ -208,12 +208,20 @@ class Session:
     # ---- errors ------------------------------------------------------------------------------
 
     def record_eval_error(self, e: EvalError):
-        key = ("E_EVAL", e.line, e.message)
+        file = e.file or self.c.file_of_module(self.c.module)
+        key = ("E_EVAL", file, e.line, e.message)
         if key in self._error_keys:
             return
         self._error_keys.add(key)
+        where = f"{file}:{e.line}" if file else f"contract line {e.line}"
         self.errors.append(
-            {"code": "E_EVAL", "message": f"contract line {e.line} failed to evaluate: {e.message}", "detail": e.text or "", "line": e.line}
+            {
+                "code": "E_EVAL",
+                "message": f"{where} failed to evaluate: {e.message}",
+                "detail": e.text or "",
+                "file": file,
+                "line": e.line,
+            }
         )
 
     def record_problem(self, p: RuntimeProblem):

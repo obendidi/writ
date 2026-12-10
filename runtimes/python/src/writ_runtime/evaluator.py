@@ -207,33 +207,36 @@ class Compiler:
         scope = set(params)
         steps = []
         for st in d["body"]["stmts"]:
-            line = st["span"]["line"]
-            text = self.c.text_of(st)
             f = self.compile(st["value"], frozenset(scope))
             if st["s"] == "assign":
                 target = st["target"]["name"]
-                steps.append((False, target, f, line, text))
+                steps.append((False, target, f, st))
                 scope.add(target)
             else:
-                steps.append((True, None, f, line, text))
+                steps.append((True, None, f, st))
         def_name = d["name"]["name"]
 
         def run(args, ctx):
             if len(args) != len(params):
-                raise EvalError(d["span"]["line"], f"{def_name}() takes {len(params)} arguments, got {len(args)}")
+                raise self.c.eval_error(d, f"{def_name}() takes {len(params)} arguments, got {len(args)}")
             env = dict(zip(params, args))
             env["@ctx"] = ctx
-            for is_return, target, f, line, text in steps:
+            for is_return, target, f, st in steps:
                 try:
                     v = f(env)
-                except (EvalError, ImplSignal):
+                except EvalError as e:
+                    if not e.line:
+                        located = self.c.eval_error(st, e.message)
+                        e.line, e.text, e.file = located.line, located.text, located.file
+                    raise
+                except ImplSignal:
                     raise
                 except Exception as e:  # noqa: BLE001
-                    raise EvalError(line, f"{type(e).__name__}: {e}", text) from None
+                    raise self.c.eval_error(st, f"{type(e).__name__}: {e}") from None
                 if is_return:
                     return v
                 env[target] = v
-            raise EvalError(d["span"]["line"], f"{def_name}() has no return")
+            raise self.c.eval_error(d, f"{def_name}() has no return")
 
         return run
 
@@ -249,10 +252,15 @@ class Compiler:
                 self._block_cache[key] = f
             try:
                 v = f(env)
-            except (EvalError, ImplSignal):
+            except EvalError as e:
+                if not e.line:
+                    located = self.c.eval_error(st, e.message)
+                    e.line, e.text, e.file = located.line, located.text, located.file
+                raise
+            except ImplSignal:
                 raise
             except Exception as e:  # noqa: BLE001
-                raise EvalError(st["span"]["line"], f"{type(e).__name__}: {e}", self.c.text_of(st)) from None
+                raise self.c.eval_error(st, f"{type(e).__name__}: {e}") from None
             if st["s"] == "return":
                 return v, updates
             target = st["target"]["name"]

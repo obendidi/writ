@@ -223,7 +223,7 @@ def initial_state(contract, port_name: str, overrides: dict | None, generated: d
             except EvalError:
                 raise
             except Exception as e:  # noqa: BLE001 - reported as E_EVAL against the initializer
-                raise EvalError(s["span"]["line"], f"{type(e).__name__}: {e}", contract.text_of(s["init"])) from None
+                raise contract.eval_error(s["init"], f"{type(e).__name__}: {e}") from None
         else:
             out[name] = zero_value(contract.type_of(s["ty"]))
     return out
