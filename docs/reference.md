@@ -22,7 +22,9 @@ Contracts contain no implementation code. Every construct has exactly one spelli
 - `true`, `false`, `none`.
 - Reserved words: `writ bind use type enum audit port state fn def law forall effects requires raises when
   ensures on raise examples where it result error prev old and or not in is implies if else for mut return
-  true false none camelcase python typescript`.
+  true false none camelcase python typescript`. A record or variant field may be any identifier, reserved
+  words included (`state: str`, `e.type`, `HoldRecord(state="held")`, `Event(type="x")`). Reserved words
+  stay reserved in every other position.
 
 ## 2. File structure
 
@@ -86,7 +88,8 @@ type Transfer:
 ```
 
 Records are constructed with keyword arguments: `Transfer(src="a", dst="b", amount=5, fee_bps=0)`.
-Fields are read with `.`: `t.src`.
+Fields are read with `.`: `t.src`. Field names may be reserved words, so a payload key such as `type`,
+`state`, `result`, `error`, or `on` is written `type: str` and read `e.type`.
 
 ### 3.3 Enums
 
@@ -173,7 +176,7 @@ Clauses are optional and must appear in this order (`E_CLAUSE_ORDER`):
 
 | Clause | Meaning |
 |---|---|
-| `effects: p, q` | Port parameters this function may call. Without it, the function is pure and may not take port parameters (`E_PORT_NOT_IN_EFFECTS`). |
+| `effects: p, q` | Port parameters this function may call. Other port parameters are allowed and must not be touched: a method call on one, including a source or model read, is `V_EFFECT_UNDECLARED`. `effects:` names only port parameters (`E_EFFECT_NOT_PORT`). Omit the clause when the function calls no ports. |
 | `requires:` | Preconditions, one boolean expression per line (all must hold). Generated inputs satisfy them; the implementation may assume them. |
 | `raises:` | Error variants the function may raise, one per line, each with an optional `when <cond>`. |
 | `ensures:` | Postconditions, one boolean expression per line. May use parameters, `result`, and port views. |
@@ -212,7 +215,7 @@ Even a function with no clauses is checked for:
 | `V_SHAPE` | The result has the declared type and satisfies its refinements. |
 | `V_INPUT_MUTATED` | Arguments are unchanged after the call, unless the parameter is `mut`. |
 | `V_NONDETERMINISTIC` | Same inputs and port responses give the same result, error, and port calls. |
-| `V_EFFECT_UNDECLARED` | Only ports listed in `effects` are called. |
+| `V_EFFECT_UNDECLARED` | Only ports listed in `effects` are touched. A method call on any other port parameter, including a source or model read, is a violation. |
 | `V_AMBIENT` | No file, network, subprocess, environment, clock, or randomness access. |
 | `V_NOT_TRANSACTIONAL` | When the function raises, no sink method of a non-audit port was called and every non-audit model port's state is unchanged. Source calls and state reads are allowed. |
 | `V_TIMEOUT` | Each call finishes within the configured time budget. |

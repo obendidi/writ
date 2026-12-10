@@ -107,12 +107,13 @@ fn blank_lines_between_items() {
 }
 
 #[test]
-fn comments_inside_brackets_move_above_the_line() {
+fn comments_inside_brackets_stay_with_the_expression() {
     let src = "writ m\n\ntype A = int where (\n    it > 0  # positive\n    and it < 9\n)\n";
-    assert_eq!(
-        fmt(src),
-        "writ m\n\ntype A = int where it > 0 and it < 9  # positive\n"
-    );
+    let want =
+        "writ m\n\ntype A = int where (\n        it > 0\n        and it < 9\n)  # positive\n";
+    assert_eq!(fmt(src), want);
+    assert_eq!(fmt(want), want);
+    assert_eq!(shape(src), shape(want));
 }
 
 #[test]
@@ -205,6 +206,33 @@ fn canonical_spelling_of_expressions() {
             "for {input}"
         );
     }
+}
+
+#[test]
+fn parenthesized_line_breaks_are_kept() {
+    let src = "writ m\n\ndef f(a: int, b: int, c1: bool, c2: bool, d: int) -> int:\n    return (\n        a if c1 else (\n            b if c2 else d\n        )\n    )\n";
+    let out = fmt(src);
+    assert_eq!(fmt(&out), out, "not idempotent:\n{out}");
+    assert_eq!(shape(&out), shape(src), "meaning changed:\n{out}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines.iter().any(|l| l.contains("if c1 else")), "{out}");
+    assert!(lines.iter().any(|l| l.contains("if c2 else")), "{out}");
+    assert!(
+        lines.iter().all(|l| l.len() <= 80),
+        "a continuation is still one long line:\n{out}"
+    );
+}
+
+#[test]
+fn reserved_field_names_round_trip() {
+    let src = "writ m\n\ntype Event:\n    type: str\n    state: str\n\ndef kind(e: Event) -> str:\n    return Event(type=e.type, state=e.state).type\n";
+    let out = fmt(src);
+    assert_eq!(fmt(&out), out, "{out}");
+    assert_eq!(shape(&out), shape(src), "{out}");
+    assert!(
+        out.contains("type: str\n") && out.contains("e.type"),
+        "{out}"
+    );
 }
 
 #[test]

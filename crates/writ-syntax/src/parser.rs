@@ -339,6 +339,17 @@ impl<'s, 'a> Parser<'s, 'a> {
 
     // ---- names ---------------------------------------------------------------------------
 
+    /// A record or variant field. Any identifier is a field name, reserved words included
+    /// (`state: str`, `e.type`, `Event(type="x")`). Reserved words stay reserved everywhere else.
+    fn field_name(&mut self) -> PResult<Ident> {
+        let Tok::Word(w) = self.tok().clone() else {
+            return Err(self.unexpected("a field name", None));
+        };
+        let span = self.cur_span();
+        self.bump();
+        Ok(Ident { name: w, span })
+    }
+
     /// A name being declared. Reserved words are reported but parsing continues.
     fn decl_name(&mut self, what: &str) -> PResult<Ident> {
         let Tok::Word(w) = self.tok().clone() else {
@@ -687,7 +698,7 @@ impl<'s, 'a> Parser<'s, 'a> {
                 p.soft_error(d);
             }
             let fs = p.cur_span();
-            let fname = p.decl_name("field")?;
+            let fname = p.field_name()?;
             if !p.is_sym(Sym::Colon) {
                 let fix = format!("write `{}: <type>`", fname.name);
                 return Err(p.unexpected("`:` and the field type", Some(fix)));
@@ -742,7 +753,7 @@ impl<'s, 'a> Parser<'s, 'a> {
                 }
                 while !p.is_sym(Sym::RParen) {
                     let fs = p.cur_span();
-                    let fname = p.decl_name("field")?;
+                    let fname = p.field_name()?;
                     p.expect_sym(Sym::Colon)?;
                     let ty = p.type_expr()?;
                     fields.push(Field {
@@ -1602,6 +1613,7 @@ impl<'s, 'a> Parser<'s, 'a> {
                 Tok::Sym(Sym::LParen) => e = self.call(e)?,
                 Tok::Sym(Sym::Dot) => {
                     self.bump();
+                    // Field access accepts reserved words (`e.type`, `e.state`).
                     let Tok::Word(w) = self.tok().clone() else {
                         return Err(self.unexpected("a field or method name", None));
                     };
@@ -1631,6 +1643,7 @@ impl<'s, 'a> Parser<'s, 'a> {
         let mut args = Vec::new();
         let mut seen_kw = false;
         while !self.is_sym(Sym::RParen) {
+            // Keyword names may be reserved (`Event(type="x")`, port constructors included).
             if matches!(self.tok(), Tok::Word(_)) && matches!(self.tok_at(1), Tok::Sym(Sym::Assign))
             {
                 let Tok::Word(w) = self.tok().clone() else {

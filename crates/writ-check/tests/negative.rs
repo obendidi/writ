@@ -184,8 +184,78 @@ fn duplicate_clause() {
 }
 
 #[test]
-fn reserved_word_as_field() {
-    expect("E_RESERVED", 4, &["writ m", "", "type A:", "    type: str"]);
+fn reserved_word_as_parameter() {
+    expect("E_RESERVED", 3, &["writ m", "", "fn f(type: int) -> int"]);
+}
+
+#[test]
+fn reserved_words_are_field_names() {
+    let diags = check(&[(
+        "m",
+        &[
+            "writ m",
+            "",
+            "type Event:",
+            "    type: str",
+            "    on: bool",
+            "",
+            "type HoldRecord:",
+            "    sku: str",
+            "    qty: int",
+            "    expires_at: int",
+            "    state: str",
+            "",
+            "type ChargeResult:",
+            "    charged: bool",
+            "    account: str",
+            "    cents: int",
+            "",
+            "type StoredCharge:",
+            "    fingerprint: str",
+            "    stored_at: int",
+            "    result: ChargeResult",
+            "",
+            "enum Outcome:",
+            "    Bad(error: str)",
+            "    Ok(result: int)",
+            "",
+            "port Store:",
+            "    state entries: map[str, StoredCharge]",
+            "    fn get(key: str) -> StoredCharge?:",
+            "        return entries.get(key)",
+            "",
+            "def kind(e: Event) -> str:",
+            "    return e.type",
+            "",
+            "fn confirm(s: Store, key: str) -> ChargeResult:",
+            "    effects: s",
+            "    ensures:",
+            "        result == s.entries[key].result",
+            "        s.entries[key].result.charged",
+            "    examples:",
+            "        confirm(\"k\") == ChargeResult(charged=true, account=\"acme\", cents=100)",
+            "",
+            "fn tag(e: Event) -> Event:",
+            "    ensures:",
+            "        result.type == e.type",
+            "        result.on == e.on",
+            "    examples:",
+            "        tag(Event(type=\"note\", on=true)).type == \"note\"",
+            "",
+            "fn fail(x: int) -> int:",
+            "    raises:",
+            "        Bad",
+            "    on raise:",
+            "        error is Bad implies error.error == \"x\"",
+            "",
+            "fn held(h: HoldRecord) -> bool:",
+            "    ensures:",
+            "        result == (h.state == \"held\")",
+            "    examples:",
+            "        held(HoldRecord(sku=\"pen\", qty=1, expires_at=5, state=\"held\"))",
+        ],
+    )]);
+    assert!(diags.is_empty(), "{diags:#?}");
 }
 
 #[test]
@@ -656,18 +726,24 @@ fn record_constructed_positionally() {
 // ---- clauses ------------------------------------------------------------------------------
 
 #[test]
-fn pure_fn_with_port() {
-    expect(
-        "E_PORT_NOT_IN_EFFECTS",
-        6,
+fn port_parameter_may_be_omitted_from_effects() {
+    let diags = check(&[(
+        "m",
         &[
             "writ m",
             "",
-            "port Events:",
-            "    fn emit(line: str)",
+            "audit port Audit:",
+            "    fn record(kind: str)",
             "",
-            "fn f(x: int, events: Events) -> int",
+            "fn estimate_tax(amount_cents: int, rate_bps: int, audit: Audit) -> int:",
+            "    ensures:",
+            "        audit.calls == []",
+            "        result == amount_cents * rate_bps // 10_000",
         ],
+    )]);
+    assert!(
+        diags.is_empty(),
+        "a port the function must not touch is not an effects entry: {diags:#?}"
     );
 }
 

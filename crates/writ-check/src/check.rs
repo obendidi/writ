@@ -1388,25 +1388,9 @@ impl<'a> Mc<'a> {
                 }
             }
         }
+        // A port parameter left out of `effects:` is not an error. The runtime reports
+        // V_EFFECT_UNDECLARED if the implementation touches it, including a source or model read.
         for (x, p) in f.params.iter().zip(&info.params) {
-            if p.port.is_some() && !listed.contains(&p.name) {
-                let fix = if f.effects.is_empty() {
-                    format!(
-                        "add `effects: {}` as the first clause of `{}`",
-                        p.name, f.name.name
-                    )
-                } else {
-                    format!("add `{}` to the `effects:` line", p.name)
-                };
-                let d = self
-                    .err(
-                        "E_PORT_NOT_IN_EFFECTS",
-                        x.name.span,
-                        format!("port parameter `{}` is not listed in `effects:`", p.name),
-                    )
-                    .with_fix(fix);
-                self.emit(d);
-            }
             if p.port.is_some() && x.mutable {
                 let d = self
                     .err(

@@ -75,6 +75,29 @@ fn check_reports_human_and_json_diagnostics() {
 }
 
 #[test]
+fn check_reports_a_contract_nested_under_the_contracts_directory() {
+    let dir = project("nested", &[("m.writ", "writ m\n\ntype A = int\n")]);
+    std::fs::create_dir_all(dir.join("contracts/text")).unwrap();
+    std::fs::write(dir.join("contracts/text/extra.writ"), "writ extra\n").unwrap();
+    let o = writ(&dir, &["check"]);
+    assert_eq!(o.status.code(), Some(1));
+    let text = stdout(&o);
+    assert!(text.contains("E_CONTRACT_NESTED"), "{text}");
+    assert!(
+        text.contains("contracts/text/extra.writ is below the contracts directory"),
+        "{text}"
+    );
+    let o = writ(&dir, &["check", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert!(
+        v.as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "E_CONTRACT_NESTED")
+    );
+}
+
+#[test]
 fn check_filters_by_path() {
     let dir = project(
         "paths",

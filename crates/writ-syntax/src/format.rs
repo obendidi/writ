@@ -1,7 +1,9 @@
-//! Canonical printer. One line per logical line (no wrapping), 4-space indentation, clauses in
-//! their required order, normalized spacing and numeric literals. Comments are kept: a comment on
-//! its own line stays above the line that follows it (or, when indented deeper than that line,
-//! below the line before it); a trailing comment stays at the end of its line.
+//! Canonical printer. One line per logical line, 4-space indentation, clauses in their required
+//! order, normalized spacing and numeric literals. When a source expression already breaks across
+//! lines inside brackets, those breaks are kept and continuation lines are indented 8 spaces past
+//! the logical line. Comments are kept: a comment on its own line stays above the line that
+//! follows it (or, when indented deeper than that line, below the line before it); a trailing
+//! comment stays at the end of its line.
 
 use std::collections::HashMap;
 
@@ -219,7 +221,7 @@ impl<'a> Printer<'a> {
                     self.line(
                         t.span.line,
                         0,
-                        format!("type {} = {}", t.name.name, self.ty(ty)),
+                        format!("type {} = {}", t.name.name, self.ty(ty, 0)),
                     );
                 }
                 TypeBody::Record { fields, invariant } => {
@@ -228,11 +230,11 @@ impl<'a> Printer<'a> {
                         self.line(
                             f.span.line,
                             4,
-                            format!("{}: {}", f.name.name, self.ty(&f.ty)),
+                            format!("{}: {}", f.name.name, self.ty(&f.ty, 4)),
                         );
                     }
                     if let Some(inv) = invariant {
-                        self.line(inv.span.line, 4, format!("where {}", self.expr(inv)));
+                        self.line(inv.span.line, 4, format!("where {}", self.expr(inv, 4)));
                     }
                 }
             },
@@ -245,7 +247,7 @@ impl<'a> Printer<'a> {
                         let fs: Vec<String> = v
                             .fields
                             .iter()
-                            .map(|f| format!("{}: {}", f.name.name, self.ty(&f.ty)))
+                            .map(|f| format!("{}: {}", f.name.name, self.ty(&f.ty, 4)))
                             .collect();
                         format!("{}({})", v.name.name, fs.join(", "))
                     };
@@ -259,25 +261,29 @@ impl<'a> Printer<'a> {
                     let init = s
                         .init
                         .as_ref()
-                        .map(|e| format!(" = {}", self.expr(e)))
+                        .map(|e| format!(" = {}", self.expr(e, 4)))
                         .unwrap_or_default();
                     self.line(
                         s.span.line,
                         4,
-                        format!("state {}: {}{init}", s.name.name, self.ty(&s.ty)),
+                        format!("state {}: {}{init}", s.name.name, self.ty(&s.ty, 4)),
                     );
                 }
                 for m in &p.methods {
                     let ret = m
                         .ret
                         .as_ref()
-                        .map(|t| format!(" -> {}", self.ty(t)))
+                        .map(|t| format!(" -> {}", self.ty(t, 4)))
                         .unwrap_or_default();
                     let colon = if m.body.is_some() { ":" } else { "" };
                     self.line(
                         m.span.line,
                         4,
-                        format!("fn {}({}){ret}{colon}", m.name.name, self.params(&m.params)),
+                        format!(
+                            "fn {}({}){ret}{colon}",
+                            m.name.name,
+                            self.params(&m.params, 4)
+                        ),
                     );
                     if let Some(b) = &m.body {
                         self.stmts(b, 8);
@@ -291,8 +297,8 @@ impl<'a> Printer<'a> {
                     format!(
                         "def {}({}) -> {}:",
                         d.name.name,
-                        self.params(&d.params),
-                        self.ty(&d.ret)
+                        self.params(&d.params, 0),
+                        self.ty(&d.ret, 0)
                     ),
                 );
                 self.stmts(&d.body, 4);
@@ -309,16 +315,16 @@ impl<'a> Printer<'a> {
                 self.line(
                     forall_line,
                     4,
-                    format!("forall {}", self.params(&l.binders)),
+                    format!("forall {}", self.params(&l.binders, 4)),
                 );
                 if !l.requires.is_empty() {
                     let rl = req_line.unwrap_or(l.requires[0].span.line.saturating_sub(1));
                     self.line(rl, 4, "requires:".into());
                     for e in &l.requires {
-                        self.line(e.span.line, 8, self.expr(e));
+                        self.line(e.span.line, 8, self.expr(e, 8));
                     }
                 }
-                self.line(l.body.span.line, 4, self.expr(&l.body));
+                self.line(l.body.span.line, 4, self.expr(&l.body, 4));
             }
         }
     }
@@ -327,14 +333,18 @@ impl<'a> Printer<'a> {
         let ret = f
             .ret
             .as_ref()
-            .map(|t| format!(" -> {}", self.ty(t)))
+            .map(|t| format!(" -> {}", self.ty(t, 0)))
             .unwrap_or_default();
         let has_clauses = fn_has_clauses(f);
         let colon = if has_clauses { ":" } else { "" };
         self.line(
             f.span.line,
             0,
-            format!("fn {}({}){ret}{colon}", f.name.name, self.params(&f.params)),
+            format!(
+                "fn {}({}){ret}{colon}",
+                f.name.name,
+                self.params(&f.params, 0)
+            ),
         );
         if !has_clauses {
             return;
@@ -361,7 +371,7 @@ impl<'a> Printer<'a> {
                 let when = r
                     .when
                     .as_ref()
-                    .map(|e| format!(" when {}", self.expr(e)))
+                    .map(|e| format!(" when {}", self.expr(e, 8)))
                     .unwrap_or_default();
                 self.line(r.span.line, 8, format!("{}{when}", r.variant.name));
             }
@@ -378,7 +388,7 @@ impl<'a> Printer<'a> {
                     .as_ref()
                     .map(|v| format!(" raises {}", v.name))
                     .unwrap_or_default();
-                self.line(x.span.line, 8, format!("{}{raises}", self.expr(&x.expr)));
+                self.line(x.span.line, 8, format!("{}{raises}", self.expr(&x.expr, 8)));
             }
         }
     }
@@ -421,7 +431,7 @@ impl<'a> Printer<'a> {
         self.line(l, 4, c.header().to_string());
         self.absorb_duplicates(f, c);
         for e in es {
-            self.line(e.span.line, 8, self.expr(e));
+            self.line(e.span.line, 8, self.expr(e, 8));
         }
     }
 
@@ -435,20 +445,22 @@ impl<'a> Printer<'a> {
                 } => self.line(
                     span.line,
                     indent,
-                    format!("{} = {}", target.name, self.expr(value)),
+                    format!("{} = {}", target.name, self.expr(value, indent)),
                 ),
-                Stmt::Return { value, span } => {
-                    self.line(span.line, indent, format!("return {}", self.expr(value)))
-                }
+                Stmt::Return { value, span } => self.line(
+                    span.line,
+                    indent,
+                    format!("return {}", self.expr(value, indent)),
+                ),
             }
         }
     }
 
-    fn params(&self, ps: &[Param]) -> String {
+    fn params(&self, ps: &[Param], indent: u32) -> String {
         ps.iter()
             .map(|p| {
                 let m = if p.mutable { "mut " } else { "" };
-                format!("{m}{}: {}", p.name.name, self.ty(&p.ty))
+                format!("{m}{}: {}", p.name.name, self.ty(&p.ty, indent))
             })
             .collect::<Vec<_>>()
             .join(", ")
@@ -456,36 +468,328 @@ impl<'a> Printer<'a> {
 
     // ---- types and expressions -----------------------------------------------------------
 
-    fn ty(&self, t: &TypeExpr) -> String {
+    fn ty(&self, t: &TypeExpr, indent: u32) -> String {
         match t {
             TypeExpr::Named { name, args, .. } => {
                 if args.is_empty() {
                     name.name.clone()
                 } else {
-                    let a: Vec<String> = args.iter().map(|a| self.ty(a)).collect();
+                    let a: Vec<String> = args.iter().map(|a| self.ty(a, indent)).collect();
                     format!("{}[{}]", name.name, a.join(", "))
                 }
             }
             TypeExpr::Tuple { items, .. } => {
-                let a: Vec<String> = items.iter().map(|a| self.ty(a)).collect();
+                let a: Vec<String> = items.iter().map(|a| self.ty(a, indent)).collect();
                 format!("({})", a.join(", "))
             }
             TypeExpr::Optional { inner, .. } => match **inner {
-                TypeExpr::Refined { .. } => format!("({})?", self.ty(inner)),
-                _ => format!("{}?", self.ty(inner)),
+                TypeExpr::Refined { .. } => format!("({})?", self.ty(inner, indent)),
+                _ => format!("{}?", self.ty(inner, indent)),
             },
             TypeExpr::Refined { base, pred, .. } => {
                 let b = match **base {
-                    TypeExpr::Refined { .. } => format!("({})", self.ty(base)),
-                    _ => self.ty(base),
+                    TypeExpr::Refined { .. } => format!("({})", self.ty(base, indent)),
+                    _ => self.ty(base, indent),
                 };
-                format!("{b} where {}", self.expr(pred))
+                format!("{b} where {}", self.expr(pred, indent))
             }
         }
     }
 
-    fn expr(&self, e: &Expr) -> String {
-        self.ex(e, 0)
+    /// Print an expression that occupies a logical line at `indent`. A break the source already
+    /// had inside brackets is kept, with continuation lines at `indent + 8`, and the whole
+    /// expression is wrapped in parentheses when a break would otherwise fall outside brackets.
+    fn expr(&self, e: &Expr, indent: u32) -> String {
+        let cont = indent.saturating_add(8);
+        let s = self.render(e, cont, 0);
+        if s.contains('\n') {
+            let pad = " ".repeat(cont as usize);
+            let close = " ".repeat(indent as usize);
+            format!("(\n{pad}{s}\n{close})")
+        } else {
+            s
+        }
+    }
+
+    /// `min` is the caller's binding strength; a weaker expression is parenthesized.
+    fn render(&self, e: &Expr, cont: u32, min: u8) -> String {
+        let raw = if self.should_break(e) {
+            self.layout(e, cont)
+        } else {
+            self.ex_raw(e)
+        };
+        if prec(e) < min { group(raw, cont) } else { raw }
+    }
+
+    /// True when two pieces of `e` start on different lines, or a piece itself breaks.
+    fn should_break(&self, e: &Expr) -> bool {
+        if matches!(e.kind, ExprKind::FStr { .. }) {
+            return false;
+        }
+        let kids = child_exprs(e);
+        kids.iter().any(|c| self.should_break(c))
+            || kids.windows(2).any(|w| w[0].span.line != w[1].span.line)
+    }
+
+    fn layout(&self, e: &Expr, cont: u32) -> String {
+        let pad = " ".repeat(cont as usize);
+        match &e.kind {
+            ExprKind::List { items } => self.seq("[", "]", items, cont, 1),
+            ExprKind::Set { items } => self.seq("{", "}", items, cont, 1),
+            ExprKind::Tuple { items } => self.seq("(", ")", items, cont, 1),
+            ExprKind::Map { entries } => {
+                let parts: Vec<(u32, String)> = entries
+                    .iter()
+                    .map(|en| {
+                        let k = self.render(&en.key, cont, 1);
+                        let v = self.render(&en.value, cont, 1);
+                        let s = if en.key.span.line != en.value.span.line
+                            || k.contains('\n')
+                            || v.contains('\n')
+                        {
+                            format!("{k}:\n{pad}{v}")
+                        } else {
+                            format!("{k}: {v}")
+                        };
+                        (en.key.span.line, s)
+                    })
+                    .collect();
+                join_pieces("{", "}", &parts, cont)
+            }
+            ExprKind::Call { func, args } => {
+                let func_s = self.render(func, cont, 13);
+                let parts: Vec<(u32, String)> = args
+                    .iter()
+                    .map(|a| match &a.name {
+                        Some(n) => {
+                            let v = self.render(&a.value, cont, 1);
+                            (n.span.line, format!("{}={v}", n.name))
+                        }
+                        None if prec(&a.value) == 0 => {
+                            (a.value.span.line, self.render(&a.value, cont, 0))
+                        }
+                        None => (a.value.span.line, self.render(&a.value, cont, 1)),
+                    })
+                    .collect();
+                let broken = func_s.contains('\n')
+                    || parts.iter().any(|(_, s)| s.contains('\n'))
+                    || parts.windows(2).any(|w| w[0].0 != w[1].0)
+                    || parts.first().is_some_and(|(l, _)| *l != func.span.line);
+                if parts.is_empty() {
+                    format!("{func_s}()")
+                } else if broken {
+                    let inner = parts
+                        .iter()
+                        .map(|(_, s)| format!("{pad}{s}"))
+                        .collect::<Vec<_>>()
+                        .join(",\n");
+                    format!("{func_s}(\n{inner})")
+                } else {
+                    let inner = parts
+                        .iter()
+                        .map(|(_, s)| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("{func_s}({inner})")
+                }
+            }
+            ExprKind::Attr { obj, name } => {
+                format!("{}.{}", self.render(obj, cont, 13), name.name)
+            }
+            ExprKind::Index { obj, index } => {
+                let o = self.render(obj, cont, 13);
+                let i = self.render(index, cont, 1);
+                if o.contains('\n') || i.contains('\n') || obj.span.line != index.span.line {
+                    format!("{o}[\n{pad}{i}]")
+                } else {
+                    format!("{o}[{i}]")
+                }
+            }
+            ExprKind::Slice { obj, lo, hi } => {
+                let o = self.render(obj, cont, 13);
+                let l = lo
+                    .as_ref()
+                    .map(|x| self.render(x, cont, 1))
+                    .unwrap_or_default();
+                let h = hi
+                    .as_ref()
+                    .map(|x| self.render(x, cont, 1))
+                    .unwrap_or_default();
+                let broken = o.contains('\n')
+                    || l.contains('\n')
+                    || h.contains('\n')
+                    || lo.as_ref().is_some_and(|x| x.span.line != obj.span.line)
+                    || hi.as_ref().is_some_and(|x| x.span.line != obj.span.line);
+                if broken {
+                    format!("{o}[\n{pad}{l}:{h}]")
+                } else {
+                    format!("{o}[{l}:{h}]")
+                }
+            }
+            ExprKind::Unary { op, operand } => match op {
+                UnaryOp::Not => {
+                    let o = self.render(operand, cont, 5);
+                    if o.contains('\n') || operand.span.line != e.span.line {
+                        format!("not\n{pad}{o}")
+                    } else {
+                        format!("not {o}")
+                    }
+                }
+                UnaryOp::Neg => format!("-{}", self.render(operand, cont, 11)),
+            },
+            ExprKind::Binary { op, left, right } => {
+                let (lmin, rmin) = bin_mins(*op);
+                let l = self.render(left, cont, lmin);
+                let r = self.render(right, cont, rmin);
+                let op_t = binop_text(*op);
+                if left.span.line != right.span.line || l.contains('\n') || r.contains('\n') {
+                    format!("{l}\n{pad}{op_t} {r}")
+                } else {
+                    format!("{l} {op_t} {r}")
+                }
+            }
+            ExprKind::Compare { first, rest } => {
+                let mut s = self.render(first, cont, 7);
+                let mut prev = first.span.line;
+                for (op, x) in rest {
+                    let part = self.render(x, cont, 7);
+                    if x.span.line != prev || part.contains('\n') {
+                        s.push('\n');
+                        s.push_str(&pad);
+                        s.push_str(cmp_text(*op));
+                        s.push(' ');
+                        s.push_str(&part);
+                    } else {
+                        s.push(' ');
+                        s.push_str(cmp_text(*op));
+                        s.push(' ');
+                        s.push_str(&part);
+                    }
+                    prev = x.span.line;
+                }
+                s
+            }
+            ExprKind::IfElse {
+                cond,
+                then,
+                otherwise,
+            } => {
+                let then_s = self.render(then, cont, 2);
+                let cond_s = self.render(cond, cont, 2);
+                let else_s = self.render(otherwise, cont, 1);
+                let mut s = String::new();
+                if then.span.line != cond.span.line || then_s.contains('\n') {
+                    s.push_str(&then_s);
+                    s.push('\n');
+                    s.push_str(&pad);
+                    s.push_str("if ");
+                    s.push_str(&cond_s);
+                } else {
+                    s.push_str(&then_s);
+                    s.push_str(" if ");
+                    s.push_str(&cond_s);
+                }
+                if cond.span.line != otherwise.span.line || else_s.contains('\n') {
+                    s.push_str(" else\n");
+                    s.push_str(&pad);
+                    s.push_str(&else_s);
+                } else {
+                    s.push_str(" else ");
+                    s.push_str(&else_s);
+                }
+                s
+            }
+            ExprKind::Comp {
+                kind,
+                elt,
+                value,
+                clauses,
+            } => self.comp(*kind, elt, value.as_deref(), clauses, cont),
+            ExprKind::Is { operand, variant } => {
+                let o = self.render(operand, cont, 7);
+                if o.contains('\n') || variant.span.line != operand.span.line {
+                    format!("{o}\n{pad}is {}", variant.name)
+                } else {
+                    format!("{o} is {}", variant.name)
+                }
+            }
+            _ => self.ex_raw(e),
+        }
+    }
+
+    fn seq(&self, open: &str, close: &str, items: &[Expr], cont: u32, min: u8) -> String {
+        let parts: Vec<(u32, String)> = items
+            .iter()
+            .map(|e| (e.span.line, self.render(e, cont, min)))
+            .collect();
+        join_pieces(open, close, &parts, cont)
+    }
+
+    fn comp(
+        &self,
+        kind: CompKind,
+        elt: &Expr,
+        value: Option<&Expr>,
+        clauses: &[CompClause],
+        cont: u32,
+    ) -> String {
+        let pad = " ".repeat(cont as usize);
+        let mut body = self.render(elt, cont, 1);
+        let mut prev = elt.span.line;
+        if let Some(v) = value {
+            let vs = self.render(v, cont, 1);
+            if v.span.line != prev || vs.contains('\n') {
+                body.push_str(":\n");
+                body.push_str(&pad);
+                body.push_str(&vs);
+            } else {
+                body.push_str(": ");
+                body.push_str(&vs);
+            }
+            prev = v.span.line;
+        }
+        for c in clauses {
+            let target = match &c.target {
+                Target::Name { name } => name.name.clone(),
+                Target::Tuple { names } => names
+                    .iter()
+                    .map(|n| n.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            };
+            let iter_s = self.render(&c.iter, cont, 3);
+            if c.iter.span.line != prev || iter_s.contains('\n') {
+                body.push('\n');
+                body.push_str(&pad);
+            } else {
+                body.push(' ');
+            }
+            body.push_str(&format!("for {target} in {iter_s}"));
+            prev = c.iter.span.line;
+            for cond in &c.conds {
+                let cs = self.render(cond, cont, 3);
+                if cond.span.line != prev || cs.contains('\n') {
+                    body.push('\n');
+                    body.push_str(&pad);
+                    body.push_str("if ");
+                    body.push_str(&cs);
+                } else {
+                    body.push_str(" if ");
+                    body.push_str(&cs);
+                }
+                prev = cond.span.line;
+            }
+        }
+        let (open, close) = match kind {
+            CompKind::List => ("[", "]"),
+            CompKind::Set | CompKind::Map => ("{", "}"),
+            CompKind::Gen => return body,
+        };
+        if body.contains('\n') {
+            format!("{open}\n{pad}{body}{close}")
+        } else {
+            format!("{open}{body}{close}")
+        }
     }
 
     fn ex(&self, e: &Expr, min: u8) -> String {
@@ -559,16 +863,7 @@ impl<'a> Printer<'a> {
                 UnaryOp::Neg => format!("-{}", self.ex(operand, 11)),
             },
             ExprKind::Binary { op, left, right } => {
-                let (lmin, rmin) = match op {
-                    BinOp::Implies => (3, 2),
-                    BinOp::Or => (3, 4),
-                    BinOp::And => (4, 5),
-                    BinOp::BitOr => (7, 8),
-                    BinOp::BitAnd => (8, 9),
-                    BinOp::Add | BinOp::Sub => (9, 10),
-                    BinOp::Mul | BinOp::Div | BinOp::FloorDiv | BinOp::Mod => (10, 11),
-                    BinOp::Pow => (13, 11),
-                };
+                let (lmin, rmin) = bin_mins(*op);
                 format!(
                     "{} {} {}",
                     self.ex(left, lmin),
@@ -706,6 +1001,117 @@ fn is_multi(item: &Item) -> bool {
         Item::Fn(f) => fn_has_clauses(f),
         _ => true,
     }
+}
+
+fn bin_mins(op: BinOp) -> (u8, u8) {
+    match op {
+        BinOp::Implies => (3, 2),
+        BinOp::Or => (3, 4),
+        BinOp::And => (4, 5),
+        BinOp::BitOr => (7, 8),
+        BinOp::BitAnd => (8, 9),
+        BinOp::Add | BinOp::Sub => (9, 10),
+        BinOp::Mul | BinOp::Div | BinOp::FloorDiv | BinOp::Mod => (10, 11),
+        BinOp::Pow => (13, 11),
+    }
+}
+
+fn child_exprs(e: &Expr) -> Vec<&Expr> {
+    let mut out = Vec::new();
+    match &e.kind {
+        ExprKind::List { items } | ExprKind::Set { items } | ExprKind::Tuple { items } => {
+            out.extend(items);
+        }
+        ExprKind::Map { entries } => {
+            for en in entries {
+                out.push(&en.key);
+                out.push(&en.value);
+            }
+        }
+        ExprKind::Call { func, args } => {
+            out.push(func);
+            out.extend(args.iter().map(|a| &a.value));
+        }
+        ExprKind::Attr { obj, .. } | ExprKind::Unary { operand: obj, .. } => out.push(obj),
+        ExprKind::Index { obj, index } => {
+            out.push(obj);
+            out.push(index);
+        }
+        ExprKind::Slice { obj, lo, hi } => {
+            out.push(obj);
+            if let Some(x) = lo {
+                out.push(x);
+            }
+            if let Some(x) = hi {
+                out.push(x);
+            }
+        }
+        ExprKind::Binary { left, right, .. } => {
+            out.push(left);
+            out.push(right);
+        }
+        ExprKind::Compare { first, rest } => {
+            out.push(first);
+            out.extend(rest.iter().map(|(_, x)| x));
+        }
+        ExprKind::IfElse {
+            cond,
+            then,
+            otherwise,
+        } => {
+            out.push(then);
+            out.push(cond);
+            out.push(otherwise);
+        }
+        ExprKind::Comp {
+            elt,
+            value,
+            clauses,
+            ..
+        } => {
+            out.push(elt);
+            if let Some(v) = value {
+                out.push(v);
+            }
+            for c in clauses {
+                out.push(&c.iter);
+                out.extend(c.conds.iter());
+            }
+        }
+        ExprKind::Is { operand, .. } => out.push(operand),
+        _ => {}
+    }
+    out
+}
+
+fn group(s: String, cont: u32) -> String {
+    if !s.contains('\n') {
+        return format!("({s})");
+    }
+    let pad = " ".repeat(cont as usize);
+    format!("(\n{pad}{s}\n{pad})")
+}
+
+/// Join pieces with commas, one piece per line when they start on different lines or any piece
+/// already contains a break. The closing bracket stays on the last piece.
+fn join_pieces(open: &str, close: &str, parts: &[(u32, String)], cont: u32) -> String {
+    let broken =
+        parts.iter().any(|(_, s)| s.contains('\n')) || parts.windows(2).any(|w| w[0].0 != w[1].0);
+    if !broken {
+        let inner = parts
+            .iter()
+            .map(|(_, s)| s.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        return format!("{open}{inner}{close}");
+    }
+    let pad = " ".repeat(cont as usize);
+    let inner = parts
+        .iter()
+        .map(|(_, s)| format!("{pad}{s}"))
+        .collect::<Vec<_>>()
+        .join(",\n");
+    format!("{open}\n{inner}{close}")
 }
 
 /// Binding strength used to decide parentheses; higher binds tighter.

@@ -4,6 +4,7 @@ use writ_check::{Config, Project};
 use writ_syntax::diag::{Diagnostic, Severity};
 
 use super::Ctx;
+use super::project::nested_contracts;
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -20,7 +21,8 @@ pub fn run(ctx: &Ctx, args: Args) -> u8 {
             return 2;
         }
     };
-    let (project, diags) = writ_check::check_project(&config);
+    let (project, mut diags) = writ_check::check_project(&config);
+    diags.extend(nested_contracts(&config, &project));
     let wanted: Vec<PathBuf> = args.paths.iter().map(|p| absolute(p)).collect();
     let diags: Vec<Diagnostic> = diags
         .into_iter()

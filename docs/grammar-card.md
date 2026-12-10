@@ -9,7 +9,7 @@ bind typescript "src/ledger.ts" camelcase     # apply_batch -> applyBatch, fee_b
 use money.{Cents}                             # import names from contracts/money.writ
 
 type Account = str where 1 <= len(it) <= 6    # alias + refinement (`it` = the value)
-type Transfer:                                # record (dict in Python, object in TS)
+type Transfer:                                # record (dict in Python, object in TS); a field may be a reserved word
     src: Account
     dst: Account
     amount: Cents where it > 0
@@ -33,7 +33,7 @@ def fee(t: Transfer) -> int:                  # spec helper, evaluated by the re
     return t.amount * 30 // 10_000
 
 fn transfer(balances: map[Account, int], t: Transfer, events: Events) -> map[Account, int]:
-    effects: events                           # omit for pure functions
+    effects: events                           # ports this function may call; a port parameter left out must not be touched
     requires:
         t.src in balances
     raises:
@@ -60,5 +60,6 @@ comprehensions, `all/any/sum/len/min/max/sorted/set/range/zip/enumerate/count/un
 `prev`, `old(x)`. Port views: `p.calls`, `p.method.calls`, `p.method.returns`, `p.state_var`.
 
 Always checked, even with no clauses: no crash, result matches the declared type, inputs not mutated
-(unless `mut`), deterministic, only declared ports called, no ambient I/O,
+(unless `mut`), deterministic, only ports listed in `effects` are touched (a source or model read on
+any other port parameter is `V_EFFECT_UNDECLARED`), no ambient I/O,
 no sink calls or model-state changes on non-audit ports when raising.

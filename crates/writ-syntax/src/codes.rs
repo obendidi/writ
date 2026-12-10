@@ -76,7 +76,7 @@ pub const CODES: &[CodeDoc] = &[
     doc(
         "E_RESERVED",
         "A reserved word used as a name.",
-        "Keywords, the special names `it result error prev old`, builtin function and type names (for items), and the port view name `calls` cannot be declared. Rename the declaration as the fix suggests.",
+        "Keywords, the special names `it result error prev old`, builtin function and type names (for items), and the port view name `calls` cannot be declared. Record and variant field names are the exception: any identifier is allowed there, reserved words included (`state: str`, `e.type`, `Event(type=\"x\")`). Rename any other declaration as the fix suggests.",
     ),
     // ---- project ----
     doc(
@@ -186,11 +186,6 @@ pub const CODES: &[CodeDoc] = &[
         "Records, variants, and port constructors take keyword arguments only; defs, builtins, and methods take positional arguments only; function calls take keywords only for port parameters in examples.",
     ),
     // ---- clauses ----
-    doc(
-        "E_PORT_NOT_IN_EFFECTS",
-        "A port parameter is missing from `effects:`.",
-        "A function without `effects:` is pure and takes no port parameters; every port parameter of an effectful function is listed in `effects:`. Add it, or remove the parameter.",
-    ),
     doc(
         "E_EFFECT_NOT_PORT",
         "`effects:` lists something that is not a port parameter.",
@@ -382,8 +377,8 @@ pub const CODES: &[CodeDoc] = &[
     ),
     doc(
         "V_EFFECT_UNDECLARED",
-        "A port not listed in `effects` was called.",
-        "Only ports listed in `effects` are called.",
+        "A port not listed in `effects` was touched.",
+        "Only ports listed in `effects` may be touched. A method call on any other port parameter, including a source or model read, is a violation. A port parameter left out of `effects:` must not be touched at all.",
     ),
     doc(
         "V_AMBIENT",
