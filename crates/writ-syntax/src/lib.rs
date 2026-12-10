@@ -1,6 +1,7 @@
 //! Lexer, parser, AST, and canonical formatter for `.writ` contracts.
 
 pub mod ast;
+pub mod codes;
 pub mod diag;
 pub mod names;
 pub mod pos;

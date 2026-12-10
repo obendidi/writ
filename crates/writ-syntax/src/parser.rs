@@ -60,6 +60,7 @@ pub(crate) fn parse(src: &str, path: &str) -> Parsed {
     let sm = SourceMap::new(path, src);
     let mut diags = Vec::new();
     let lexed = lexer::lex(&sm, &mut diags);
+    let lex_lines = diags.iter().map(|d| d.line).collect();
     let mut p = Parser {
         sm: &sm,
         toks: lexed.tokens,
@@ -68,6 +69,7 @@ pub(crate) fn parse(src: &str, path: &str) -> Parsed {
         depth: 0,
         diags,
         hard: lexed.hard_error,
+        lex_lines,
         trivia: Trivia {
             comments: lexed.comments,
             lines: lexed.lines,
@@ -99,6 +101,8 @@ struct Parser<'s, 'a> {
     depth: i32,
     diags: Vec<Diagnostic>,
     hard: bool,
+    /// Lines with a lexical error; parse errors there are consequences and are not reported.
+    lex_lines: std::collections::BTreeSet<u32>,
     trivia: Trivia,
 }
 
@@ -203,12 +207,16 @@ impl<'s, 'a> Parser<'s, 'a> {
 
     fn hard_error(&mut self, d: Diagnostic) -> Fail {
         self.hard = true;
-        self.diags.push(d);
+        if !self.lex_lines.contains(&d.line) {
+            self.diags.push(d);
+        }
         Fail
     }
 
     fn soft_error(&mut self, d: Diagnostic) {
-        self.diags.push(d);
+        if !self.lex_lines.contains(&d.line) {
+            self.diags.push(d);
+        }
     }
 
     /// "expected X, found <current token>".
