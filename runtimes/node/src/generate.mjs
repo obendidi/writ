@@ -1,8 +1,13 @@
-// fast-check arbitrary generation from Writ types, with smart refinement bounds,
-// per-case pooling of named alias types, example hints, model states, and source schedules.
+// fast-check arbitrary generation from Writ types, with:
+// - smart refinement bounds (including `prev` resolution for source ports),
+// - full ±2^53 safe-integer reach with boundary landmarks (0, ±1, ±2^31, ±2^32, ±2^53-ish),
+// - configurable caps with a small share of long strings (up to 128 chars) and large collections (up to 50),
+// - per-case pooling of named aliases AND anonymous pools for plain unrefined str/int,
+// - example value hints,
+// - error-region stratification across argument-only `raises ... when` clauses.
 
 import fc from "fast-check";
-import { evalExpr } from "./eval.mjs";
+import { collectNames, evalExpr } from "./eval.mjs";
 import { computeDefaultPortState, computeDefaultSourceZeros } from "./ports.mjs";
 import { isPortType } from "./boundary.mjs";
 import {
@@ -19,10 +24,62 @@ import {
   writEq,
 } from "./values.mjs";
 
-const MAX_COLLECTION_SIZE = 5;
-const SOURCE_SCHEDULE_LEN = 8;
+export const GENERATOR_CAPS = Object.freeze({
+  INT_MIN: Number.MIN_SAFE_INTEGER, // -(2^53 - 1), hard boundary for explicit refinements
+  INT_MAX: Number.MAX_SAFE_INTEGER, //  (2^53 - 1), hard boundary for explicit refinements
+  // Default magnitude cap for unbounded int sides: 2^50 (~1.13e15, ~2^53/8) reaches far past
+  // 32-bit/48-bit boundaries into the ~2^53 range while leaving headroom for additions in TS
+  // implementations that return JS `number` (exact integers only up to ±2^53).
+  UNBOUNDED_INT_MIN: -(2 ** 50),
+  UNBOUNDED_INT_MAX: 2 ** 50,
+  SMALL_STR_MAX: 16,
+  LONG_STR_MIN: 36,
+  LONG_STR_MAX: 128,
+  SMALL_COLLECTION_MAX: 6,
+  LARGE_COLLECTION_MIN: 12,
+  LARGE_COLLECTION_MAX: 50,
+  SOURCE_SCHEDULE_LEN: 8,
+  HAPPY_TRIES: 30,
+});
+
+const INT_LANDMARKS = [
+  0,
+  1,
+  -1,
+  2,
+  -2,
+  10,
+  -10,
+  127,
+  128,
+  -128,
+  -129,
+  255,
+  256,
+  32_767,
+  32_768,
+  -32_768,
+  65_535,
+  65_536,
+  2_147_483_647, //  2^31 - 1
+  2_147_483_648, //  2^31
+  -2_147_483_648, // -2^31
+  -2_147_483_649, // -2^31 - 1
+  4_294_967_295, //  2^32 - 1
+  4_294_967_296, //  2^32
+  -4_294_967_296, // -2^32
+  1_000_000_000_000, // 10^12
+  -1_000_000_000_000,
+  2 ** 42,
+  -(2 ** 42),
+  2 ** 48,
+  -(2 ** 48),
+  2 ** 50,
+  -(2 ** 50),
+];
 
 const ASCII_WORD_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_!?:.,/".split("");
+const PLAIN_WORD_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789".split("");
 const SHORT_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789".split("");
 const UNICODE_SAMPLE_CHARS = [
   ..."abcABC0123 -_!?",
@@ -40,55 +97,7 @@ const UNICODE_SAMPLE_CHARS = [
 ];
 
 function exprMentionsName(expr, targetName) {
-  if (!expr || typeof expr !== "object") return false;
-  switch (expr.e) {
-    case "name":
-      return expr.name === targetName;
-    case "f_str":
-      return expr.parts.some((p) => p.p === "expr" && exprMentionsName(p.expr, targetName));
-    case "list":
-    case "set":
-    case "tuple":
-      return expr.items.some((x) => exprMentionsName(x, targetName));
-    case "map":
-      return expr.entries.some((en) => exprMentionsName(en.key, targetName) || exprMentionsName(en.value, targetName));
-    case "call":
-      return exprMentionsName(expr.func, targetName) || expr.args.some((a) => exprMentionsName(a.value, targetName));
-    case "attr":
-      return exprMentionsName(expr.obj, targetName);
-    case "index":
-      return exprMentionsName(expr.obj, targetName) || exprMentionsName(expr.index, targetName);
-    case "slice":
-      return (
-        exprMentionsName(expr.obj, targetName) ||
-        exprMentionsName(expr.lo, targetName) ||
-        exprMentionsName(expr.hi, targetName)
-      );
-    case "unary":
-      return exprMentionsName(expr.operand, targetName);
-    case "binary":
-      return exprMentionsName(expr.left, targetName) || exprMentionsName(expr.right, targetName);
-    case "compare":
-      return exprMentionsName(expr.first, targetName) || expr.rest.some(([, r]) => exprMentionsName(r, targetName));
-    case "if_else":
-      return (
-        exprMentionsName(expr.cond, targetName) ||
-        exprMentionsName(expr.then, targetName) ||
-        exprMentionsName(expr.otherwise, targetName)
-      );
-    case "comp":
-      return (
-        exprMentionsName(expr.elt, targetName) ||
-        exprMentionsName(expr.value, targetName) ||
-        expr.clauses.some(
-          (c) => exprMentionsName(c.iter, targetName) || c.conds.some((cd) => exprMentionsName(cd, targetName))
-        )
-      );
-    case "is":
-      return exprMentionsName(expr.operand, targetName);
-    default:
-      return false;
-  }
+  return collectNames(expr).has(targetName);
 }
 
 function tryEvalConst(expr, ir, extraLocals = {}) {
@@ -122,7 +131,6 @@ function isLenOfIt(expr) {
   );
 }
 
-// Flatten stacked refined + alias layers into { coreType, preds }.
 function unwrapType(typeExpr, ir, seen = new Set()) {
   const preds = [];
   let cur = typeExpr;
@@ -143,7 +151,7 @@ function unwrapType(typeExpr, ir, seen = new Set()) {
     }
     break;
   }
-  preds.reverse(); // innermost first
+  preds.reverse();
   return { coreType: cur, preds };
 }
 
@@ -154,11 +162,10 @@ function splitAndClauses(expr, ir, extraLocals, out = []) {
     splitAndClauses(expr.right, ir, extraLocals, out);
     return out;
   }
-  // Simplify `a or b` when one side is constant (e.g. `prev == none or it >= prev`).
   if (expr.e === "binary" && expr.op === "or") {
     const lConst = tryEvalConst(expr.left, ir, extraLocals);
     if (lConst.ok) {
-      if (lConst.value) return out; // tautology
+      if (lConst.value) return out;
       return splitAndClauses(expr.right, ir, extraLocals, out);
     }
     const rConst = tryEvalConst(expr.right, ir, extraLocals);
@@ -278,7 +285,6 @@ function extractLengthAndStringBounds(clauses, ir, extraLocals) {
   }
 
   for (const cl of clauses) {
-    // Check `all(c in <constStr> for c in it)`
     if (
       cl.e === "call" &&
       cl.func?.e === "name" &&
@@ -368,19 +374,18 @@ function checkPreds(val, preds, ir, extraLocals) {
 }
 
 function clampSafeInt(bi) {
-  if (bi < BigInt(Number.MIN_SAFE_INTEGER)) return Number.MIN_SAFE_INTEGER;
-  if (bi > BigInt(Number.MAX_SAFE_INTEGER)) return Number.MAX_SAFE_INTEGER;
+  if (bi < BigInt(GENERATOR_CAPS.INT_MIN)) return GENERATOR_CAPS.INT_MIN;
+  if (bi > BigInt(GENERATOR_CAPS.INT_MAX)) return GENERATOR_CAPS.INT_MAX;
   return Number(bi);
 }
 
-// Extract constant hint values from examples across the IR, bucketed by type name.
 export function collectExampleHints(ir) {
-  const hints = new Map(); // key -> Array<WritValue>
+  const hints = new Map();
 
   function addHint(key, val) {
     if (!hints.has(key)) hints.set(key, []);
     const arr = hints.get(key);
-    if (!arr.some((x) => writEq(x, val))) {
+    if (!arr.some((x) => writEq(x, val)) && arr.length < 16) {
       arr.push(val);
     }
   }
@@ -473,7 +478,6 @@ export function collectExampleHints(ir) {
         }
       }
     }
-    // Recurse into sub-expressions (e.g. `allow(...)[0] == true`)
     if (expr.first) scanExprForCalls(expr.first);
     if (expr.rest) for (const [, r] of expr.rest) scanExprForCalls(r);
     if (expr.left) scanExprForCalls(expr.left);
@@ -491,9 +495,11 @@ export function collectExampleHints(ir) {
   return hints;
 }
 
-// Find all named alias types referenced by a list of TypeExprs (including port states & sources).
-function collectReferencedAliases(typeExprs, ir) {
+// Collect all pool keys needed for a set of parameter/binder TypeExprs:
+// named alias names plus anonymous "~str" / "~int" when unrefined primitives appear.
+function collectPoolSpecs(typeExprs, ir) {
   const aliases = new Set();
+  const anonPrims = new Set();
   const visited = new Set();
 
   function walk(te) {
@@ -502,14 +508,25 @@ function collectReferencedAliases(typeExprs, ir) {
       case "optional":
         walk(te.inner);
         return;
-      case "refined":
-        walk(te.base);
+      case "refined": {
+        let base = te.base;
+        while (base.t === "refined") base = base.base;
+        if (base.t === "named" && ir.types?.[base.name.name]?.body.kind === "alias") {
+          walk(base);
+        } else if (base.t !== "named" || (base.name.name !== "str" && base.name.name !== "int")) {
+          walk(base);
+        }
         return;
+      }
       case "tuple":
         for (const it of te.items) walk(it);
         return;
       case "named": {
         const name = te.name.name;
+        if (name === "str" || name === "int") {
+          anonPrims.add(name);
+          return;
+        }
         for (const a of te.args || []) walk(a);
         const td = ir.types?.[name];
         if (td) {
@@ -517,7 +534,11 @@ function collectReferencedAliases(typeExprs, ir) {
             aliases.add(name);
             if (!visited.has(name)) {
               visited.add(name);
-              walk(td.body.ty);
+              // Walk underlying non-primitive container structure inside aliases
+              const { coreType } = unwrapType(td.body.ty, ir);
+              if (coreType.t !== "named" || (coreType.name.name !== "str" && coreType.name.name !== "int")) {
+                walk(td.body.ty);
+              }
             }
           } else if (td.body.kind === "record" && !visited.has(name)) {
             visited.add(name);
@@ -548,9 +569,32 @@ function collectReferencedAliases(typeExprs, ir) {
   }
 
   for (const te of typeExprs) walk(te);
-  return Array.from(aliases);
+  return { aliases: Array.from(aliases), anonPrims: Array.from(anonPrims) };
 }
 
+function collectLandmarksInRange(lo, hi, hasMin, hasMax) {
+  const vals = new Set();
+  for (const x of INT_LANDMARKS) {
+    if (x >= lo && x <= hi) vals.add(x);
+  }
+  if (hasMin) {
+    vals.add(lo);
+    if (lo + 1 <= hi) vals.add(lo + 1);
+  }
+  if (hasMax) {
+    vals.add(hi);
+    if (hi - 1 >= lo) vals.add(hi - 1);
+  }
+  if (vals.size === 0) {
+    vals.add(lo);
+    vals.add(hi);
+  }
+  return Array.from(vals).map(BigInt);
+}
+
+// Integer generator spanning up to ±2^53 (explicit bounds clamped to ±(2^53 - 1); unbounded sides
+// span ±2^50 so sums of multiple generated values stay exact in JS float64 `number`), with
+// small/medium bias for fast collisions and shrinking plus boundary landmarks.
 function buildIntArb(bounds, validHints) {
   if (bounds.enumValues) {
     return fc.constantFrom(...bounds.enumValues);
@@ -561,15 +605,20 @@ function buildIntArb(bounds, validHints) {
 
   const hasMin = bounds.min !== null;
   const hasMax = bounds.max !== null;
-  const lo = hasMin ? clampSafeInt(bounds.min) : null;
-  const hi = hasMax ? clampSafeInt(bounds.max) : null;
+  let lo = hasMin ? clampSafeInt(bounds.min) : GENERATOR_CAPS.UNBOUNDED_INT_MIN;
+  let hi = hasMax ? clampSafeInt(bounds.max) : GENERATOR_CAPS.UNBOUNDED_INT_MAX;
+  // If an explicit refinement bound sits beyond UNBOUNDED_INT_MIN/MAX, extend the unbounded side to ±(2^53-1).
+  if (hasMin && !hasMax && lo > hi) hi = GENERATOR_CAPS.INT_MAX;
+  if (hasMax && !hasMin && hi < lo) lo = GENERATOR_CAPS.INT_MIN;
+
+  if (lo > hi) {
+    return fc.constant(BigInt(lo)).filter(() => false);
+  }
+
+  const landmarks = collectLandmarksInRange(lo, hi, hasMin, hasMax);
 
   if (hasMin && hasMax) {
-    if (lo > hi) {
-      // Unsatisfiable range; will be filtered out.
-      return fc.constant(BigInt(lo)).filter(() => false);
-    }
-    const choices = [{ weight: 6, arbitrary: fc.integer({ min: lo, max: hi }).map(BigInt) }];
+    const choices = [{ weight: 5, arbitrary: fc.integer({ min: lo, max: hi }).map(BigInt) }];
     const smallHi = Math.min(hi, lo + 20);
     if (smallHi < hi) {
       choices.push({ weight: 2, arbitrary: fc.integer({ min: lo, max: smallHi }).map(BigInt) });
@@ -578,11 +627,7 @@ function buildIntArb(bounds, validHints) {
     if (medHi < hi && medHi > smallHi) {
       choices.push({ weight: 2, arbitrary: fc.integer({ min: lo, max: medHi }).map(BigInt) });
     }
-    const boundaries = new Set([lo, hi]);
-    if (lo + 1 <= hi) boundaries.add(lo + 1);
-    if (hi - 1 >= lo) boundaries.add(hi - 1);
-    if (lo <= 0 && hi >= 0) boundaries.add(0);
-    choices.push({ weight: 2, arbitrary: fc.constantFrom(...Array.from(boundaries).map(BigInt)) });
+    choices.push({ weight: 2, arbitrary: fc.constantFrom(...landmarks) });
     if (validHints.length > 0) {
       choices.push({ weight: 2, arbitrary: fc.constantFrom(...validHints) });
     }
@@ -590,10 +635,13 @@ function buildIntArb(bounds, validHints) {
   }
 
   if (hasMin) {
+    const cap32 = Math.min(hi, Math.max(lo, 2 ** 34));
     const choices = [
-      { weight: 5, arbitrary: fc.integer({ min: lo, max: Math.min(Number.MAX_SAFE_INTEGER, lo + 50) }).map(BigInt) },
-      { weight: 3, arbitrary: fc.integer({ min: lo, max: Math.min(Number.MAX_SAFE_INTEGER, lo + 2000) }).map(BigInt) },
-      { weight: 1, arbitrary: fc.integer({ min: lo, max: Math.min(Number.MAX_SAFE_INTEGER, lo + 100_000) }).map(BigInt) },
+      { weight: 5, arbitrary: fc.integer({ min: lo, max: Math.min(hi, lo + 50) }).map(BigInt) },
+      { weight: 3, arbitrary: fc.integer({ min: lo, max: Math.min(hi, lo + 2000) }).map(BigInt) },
+      { weight: 2, arbitrary: fc.integer({ min: lo, max: cap32 }).map(BigInt) },
+      { weight: 1, arbitrary: fc.integer({ min: lo, max: hi }).map(BigInt) },
+      { weight: 2, arbitrary: fc.constantFrom(...landmarks) },
     ];
     if (validHints.length > 0) {
       choices.push({ weight: 2, arbitrary: fc.constantFrom(...validHints) });
@@ -602,10 +650,13 @@ function buildIntArb(bounds, validHints) {
   }
 
   if (hasMax) {
+    const floor32 = Math.max(lo, Math.min(hi, -(2 ** 34)));
     const choices = [
-      { weight: 5, arbitrary: fc.integer({ min: Math.max(Number.MIN_SAFE_INTEGER, hi - 50), max: hi }).map(BigInt) },
-      { weight: 3, arbitrary: fc.integer({ min: Math.max(Number.MIN_SAFE_INTEGER, hi - 2000), max: hi }).map(BigInt) },
-      { weight: 1, arbitrary: fc.integer({ min: Math.max(Number.MIN_SAFE_INTEGER, hi - 100_000), max: hi }).map(BigInt) },
+      { weight: 5, arbitrary: fc.integer({ min: Math.max(lo, hi - 50), max: hi }).map(BigInt) },
+      { weight: 3, arbitrary: fc.integer({ min: Math.max(lo, hi - 2000), max: hi }).map(BigInt) },
+      { weight: 2, arbitrary: fc.integer({ min: floor32, max: hi }).map(BigInt) },
+      { weight: 1, arbitrary: fc.integer({ min: lo, max: hi }).map(BigInt) },
+      { weight: 2, arbitrary: fc.constantFrom(...landmarks) },
     ];
     if (validHints.length > 0) {
       choices.push({ weight: 2, arbitrary: fc.constantFrom(...validHints) });
@@ -613,11 +664,13 @@ function buildIntArb(bounds, validHints) {
     return fc.oneof(...choices);
   }
 
+  // Fully unbounded int across ±2^50 (with ±2^31, ±2^32, ±2^48, ±2^50 landmarks)
   const choices = [
     { weight: 5, arbitrary: fc.integer({ min: -50, max: 50 }).map(BigInt) },
     { weight: 3, arbitrary: fc.integer({ min: -2000, max: 2000 }).map(BigInt) },
-    { weight: 1, arbitrary: fc.integer({ min: -100_000, max: 100_000 }).map(BigInt) },
-    { weight: 1, arbitrary: fc.constantFrom(0n, 1n, -1n) },
+    { weight: 2, arbitrary: fc.integer({ min: -(2 ** 34), max: 2 ** 34 }).map(BigInt) },
+    { weight: 1, arbitrary: fc.integer({ min: lo, max: hi }).map(BigInt) },
+    { weight: 2, arbitrary: fc.constantFrom(...landmarks) },
   ];
   if (validHints.length > 0) {
     choices.push({ weight: 2, arbitrary: fc.constantFrom(...validHints) });
@@ -632,50 +685,86 @@ function buildFloatArb(bounds, validHints) {
   if (bounds.exact !== null) {
     return fc.constant(bounds.exact);
   }
-  const min = bounds.min !== null ? bounds.min : -1000;
-  const max = bounds.max !== null ? bounds.max : 1000;
+  const min = bounds.min !== null ? bounds.min : -1e9;
+  const max = bounds.max !== null ? bounds.max : 1e9;
   if (min > max) {
     return fc.constant(min).filter(() => false);
   }
-  const base = fc.double({ min, max, noNaN: true, noDefaultInfinity: true });
-  if (validHints.length > 0) {
-    return fc.oneof({ weight: 8, arbitrary: base }, { weight: 2, arbitrary: fc.constantFrom(...validHints) });
+  const smallMin = Math.max(min, -1000);
+  const smallMax = Math.min(max, 1000);
+  const choices = [{ weight: 3, arbitrary: fc.double({ min, max, noNaN: true, noDefaultInfinity: true }) }];
+  if (smallMin <= smallMax) {
+    choices.push({ weight: 5, arbitrary: fc.double({ min: smallMin, max: smallMax, noNaN: true, noDefaultInfinity: true }) });
   }
-  return base;
+  if (validHints.length > 0) {
+    choices.push({ weight: 2, arbitrary: fc.constantFrom(...validHints) });
+  }
+  return fc.oneof(...choices);
 }
 
-function buildStrArb(bounds, validHints, isConstrainedAlias) {
+function buildLongWordStringArb(minLen, maxLen) {
+  const word = fc.string({ unit: fc.constantFrom(...PLAIN_WORD_CHARS), minLength: 3, maxLength: 10 });
+  return fc
+    .array(word, { minLength: 6, maxLength: 24 })
+    .map((ws) => ws.join(" "))
+    .map((s) => (s.length > maxLen ? s.slice(0, maxLen) : s))
+    .filter((s) => s.length >= minLen);
+}
+
+function buildStrArb(bounds, validHints, isConstrainedAlias, depth = 0) {
   if (bounds.enumValues) {
     return fc.constantFrom(...bounds.enumValues);
   }
+  const hasMaxLen = bounds.maxLength !== null;
   const minLength = bounds.minLength !== null ? bounds.minLength : 0;
-  const maxLength = bounds.maxLength !== null ? Math.min(bounds.maxLength, 24) : 16;
-  if (minLength > maxLength) {
+  const smallMax = hasMaxLen
+    ? Math.min(bounds.maxLength, Math.max(minLength, GENERATOR_CAPS.LONG_STR_MAX))
+    : Math.max(minLength, GENERATOR_CAPS.SMALL_STR_MAX);
+  const longMax = hasMaxLen
+    ? Math.min(bounds.maxLength, GENERATOR_CAPS.LONG_STR_MAX)
+    : GENERATOR_CAPS.LONG_STR_MAX;
+
+  if (minLength > longMax) {
     return fc.constant("").filter(() => false);
   }
 
   if (bounds.alphabet) {
-    const base = fc.string({
-      unit: fc.constantFrom(...bounds.alphabet),
-      minLength,
-      maxLength,
-    });
-    if (validHints.length > 0) {
-      return fc.oneof({ weight: 8, arbitrary: base }, { weight: 2, arbitrary: fc.constantFrom(...validHints) });
+    const choices = [
+      {
+        weight: 8,
+        arbitrary: fc.string({
+          unit: fc.constantFrom(...bounds.alphabet),
+          minLength,
+          maxLength: Math.min(smallMax, longMax),
+        }),
+      },
+    ];
+    if (!hasMaxLen && depth === 0 && longMax >= GENERATOR_CAPS.LONG_STR_MIN) {
+      choices.push({
+        weight: 1,
+        arbitrary: fc.string({
+          unit: fc.constantFrom(...bounds.alphabet),
+          minLength: Math.max(minLength, GENERATOR_CAPS.LONG_STR_MIN),
+          maxLength: longMax,
+        }),
+      });
     }
-    return base;
+    if (validHints.length > 0) {
+      choices.push({ weight: 2, arbitrary: fc.constantFrom(...validHints) });
+    }
+    return fc.oneof(...choices);
   }
 
   if (isConstrainedAlias) {
     const shortId = fc.string({
       unit: fc.constantFrom(...SHORT_ID_CHARS),
       minLength,
-      maxLength: Math.min(maxLength, Math.max(minLength, 4)),
+      maxLength: Math.min(smallMax, Math.max(minLength, 4)),
     });
     const fullAscii = fc.string({
       unit: fc.constantFrom(...ASCII_WORD_CHARS),
       minLength,
-      maxLength,
+      maxLength: smallMax,
     });
     const choices = [
       { weight: 7, arbitrary: shortId },
@@ -690,70 +779,100 @@ function buildStrArb(bounds, validHints, isConstrainedAlias) {
   const asciiWords = fc.string({
     unit: fc.constantFrom(...ASCII_WORD_CHARS),
     minLength,
-    maxLength,
+    maxLength: smallMax,
   });
   const unicodeSample = fc.string({
     unit: fc.constantFrom(...UNICODE_SAMPLE_CHARS),
     minLength,
-    maxLength: Math.min(maxLength, Math.max(minLength, 12)),
+    maxLength: Math.min(smallMax, Math.max(minLength, 12)),
   });
-  const general = fc.string({ minLength, maxLength });
+  const general = fc.string({ minLength, maxLength: smallMax });
   const choices = [
     { weight: 4, arbitrary: asciiWords },
     { weight: 3, arbitrary: unicodeSample },
     { weight: 2, arbitrary: general },
   ];
+  // Spend a small share (~15% at top level) on long strings (36..128 chars) so length-cap bugs are reached.
+  if (!hasMaxLen && depth === 0 && longMax >= GENERATOR_CAPS.LONG_STR_MIN) {
+    const longLo = Math.max(minLength, GENERATOR_CAPS.LONG_STR_MIN);
+    choices.push({ weight: 1, arbitrary: buildLongWordStringArb(longLo, longMax) });
+    choices.push({
+      weight: 1,
+      arbitrary: fc.string({ unit: fc.constantFrom(...ASCII_WORD_CHARS), minLength: longLo, maxLength: longMax }),
+    });
+  }
   if (validHints.length > 0) {
     choices.push({ weight: 2, arbitrary: fc.constantFrom(...validHints) });
   }
   return fc.oneof(...choices);
 }
 
-export function buildTypeArb(
-  typeExpr,
-  ir,
-  { pools = null, strictPool = false, hints = new Map(), extraLocals = {}, depth = 0 } = {}
-) {
-  // Check if this site references a pooled named alias (possibly wrapped in outer refinements).
+function poolKeyForType(typeExpr, ir) {
+  let unwrapped = typeExpr;
   const outerPreds = [];
-  let unwrappedOuter = typeExpr;
-  while (unwrappedOuter.t === "refined") {
-    outerPreds.push(unwrappedOuter.pred);
-    unwrappedOuter = unwrappedOuter.base;
+  while (unwrapped.t === "refined") {
+    outerPreds.push(unwrapped.pred);
+    unwrapped = unwrapped.base;
   }
   outerPreds.reverse();
+  if (unwrapped.t === "named") {
+    const name = unwrapped.name.name;
+    if (ir?.types?.[name]?.body.kind === "alias") {
+      return { key: name, isAnon: false, outerPreds };
+    }
+    if (outerPreds.length === 0 && (name === "str" || name === "int")) {
+      return { key: `~${name}`, isAnon: true, outerPreds };
+    }
+  }
+  return null;
+}
 
-  const aliasName =
-    unwrappedOuter.t === "named" && ir?.types?.[unwrappedOuter.name.name]?.body.kind === "alias"
-      ? unwrappedOuter.name.name
-      : null;
-
-  if (aliasName && pools && pools[aliasName] && pools[aliasName].length > 0) {
-    const validPoolItems = pools[aliasName].filter((v) => checkPreds(v, outerPreds, ir, extraLocals));
-    const freshArb = buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLocals, depth, aliasName });
+export function buildTypeArb(typeExpr, ir, { pools = null, hints = new Map(), extraLocals = {}, depth = 0 } = {}) {
+  const pInfo = poolKeyForType(typeExpr, ir);
+  if (pInfo && pools && pools[pInfo.key] && pools[pInfo.key].length > 0) {
+    const validPoolItems = pools[pInfo.key].filter((v) => checkPreds(v, pInfo.outerPreds, ir, extraLocals));
+    const aliasName = pInfo.isAnon ? null : pInfo.key;
+    const freshArb = buildUnpooledTypeArb(typeExpr, ir, { pools, hints, extraLocals, depth, aliasName });
     if (validPoolItems.length > 0) {
-      const isNumericPool = typeof validPoolItems[0] === "bigint" || typeof validPoolItems[0] === "number";
-      if (strictPool && !isNumericPool) {
-        return fc.constantFrom(...validPoolItems);
-      }
-      if (isNumericPool) {
+      if (pInfo.isAnon) {
+        // Plain unrefined str/int: 50% from anonymous pool, 50% fresh (matches Python _anon_pooled).
         return fc.oneof(
           { weight: 1, arbitrary: fc.constantFrom(...validPoolItems) },
-          { weight: 3, arbitrary: freshArb }
+          { weight: 1, arbitrary: freshArb }
         );
       }
+      // Named alias: 90% from per-case pool, 10% fresh (matches Python _pooled so keys/Millis/Account collide).
       return fc.oneof(
-        { weight: 4, arbitrary: fc.constantFrom(...validPoolItems) },
+        { weight: 9, arbitrary: fc.constantFrom(...validPoolItems) },
         { weight: 1, arbitrary: freshArb }
       );
     }
     return freshArb;
   }
 
-  return buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLocals, depth, aliasName });
+  const aliasName = pInfo && !pInfo.isAnon ? pInfo.key : null;
+  return buildUnpooledTypeArb(typeExpr, ir, { pools, hints, extraLocals, depth, aliasName });
 }
 
-function buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLocals, depth, aliasName }) {
+function buildCollectionSizeArb(elemOrEntryArb, { minLength, maxLength, hasExplicitMax, depth, build }) {
+  const smallMax = hasExplicitMax
+    ? Math.min(maxLength, Math.max(minLength, GENERATOR_CAPS.LARGE_COLLECTION_MAX))
+    : depth > 0
+      ? Math.max(minLength, 4)
+      : Math.max(minLength, GENERATOR_CAPS.SMALL_COLLECTION_MAX);
+
+  const smallArb = fc.array(elemOrEntryArb, { minLength, maxLength: smallMax }).map(build);
+
+  if (!hasExplicitMax && depth === 0 && GENERATOR_CAPS.LARGE_COLLECTION_MAX >= GENERATOR_CAPS.LARGE_COLLECTION_MIN) {
+    const largeLo = Math.max(minLength, GENERATOR_CAPS.LARGE_COLLECTION_MIN);
+    const largeHi = Math.max(largeLo, GENERATOR_CAPS.LARGE_COLLECTION_MAX);
+    const largeArb = fc.array(elemOrEntryArb, { minLength: largeLo, maxLength: largeHi }).map(build);
+    return fc.oneof({ weight: 9, arbitrary: smallArb }, { weight: 1, arbitrary: largeArb });
+  }
+  return smallArb;
+}
+
+function buildUnpooledTypeArb(typeExpr, ir, { pools, hints, extraLocals, depth, aliasName }) {
   const { coreType, preds } = unwrapType(typeExpr, ir);
   const clauses = [];
   for (const p of preds) {
@@ -768,13 +887,13 @@ function buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLoc
 
   switch (coreType.t) {
     case "optional": {
-      const innerArb = buildTypeArb(coreType.inner, ir, { pools, strictPool, hints, extraLocals, depth: depth + 1 });
+      const innerArb = buildTypeArb(coreType.inner, ir, { pools, hints, extraLocals, depth: depth + 1 });
       baseArb = fc.oneof({ weight: 1, arbitrary: fc.constant(null) }, { weight: 4, arbitrary: innerArb });
       break;
     }
     case "tuple": {
       const itemArbs = coreType.items.map((it) =>
-        buildTypeArb(it, ir, { pools, strictPool, hints, extraLocals, depth: depth + 1 })
+        buildTypeArb(it, ir, { pools, hints, extraLocals, depth: depth + 1 })
       );
       baseArb = fc.tuple(...itemArbs).map((items) => makeTuple(items));
       break;
@@ -794,7 +913,7 @@ function buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLoc
         }
         case "str": {
           const bounds = extractLengthAndStringBounds(clauses, ir, extraLocals);
-          baseArb = buildStrArb(bounds, validHints, Boolean(aliasName && bounds.maxLength !== null));
+          baseArb = buildStrArb(bounds, validHints, Boolean(aliasName && bounds.maxLength !== null), depth);
           break;
         }
         case "bool":
@@ -806,80 +925,92 @@ function buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLoc
         case "list": {
           const bounds = extractLengthAndStringBounds(clauses, ir, extraLocals);
           const minLength = bounds.minLength !== null ? bounds.minLength : 0;
-          const maxLength =
-            bounds.maxLength !== null
-              ? Math.min(bounds.maxLength, Math.max(minLength, 8))
-              : depth > 1
-                ? Math.max(minLength, 3)
-                : Math.max(minLength, MAX_COLLECTION_SIZE);
-          const elemArb = buildTypeArb(coreType.args[0], ir, {
-            pools,
-            strictPool,
-            hints,
-            extraLocals,
-            depth: depth + 1,
+          const hasExplicitMax = bounds.maxLength !== null;
+          const elemArb = buildTypeArb(coreType.args[0], ir, { pools, hints, extraLocals, depth: depth + 1 });
+          baseArb = buildCollectionSizeArb(elemArb, {
+            minLength,
+            maxLength: bounds.maxLength,
+            hasExplicitMax,
+            depth,
+            build: (arr) => arr,
           });
-          baseArb = fc.array(elemArb, { minLength, maxLength });
           break;
         }
         case "set": {
           const bounds = extractLengthAndStringBounds(clauses, ir, extraLocals);
           const minLength = bounds.minLength !== null ? bounds.minLength : 0;
-          const maxLength =
-            bounds.maxLength !== null
-              ? Math.min(bounds.maxLength, Math.max(minLength, 6))
-              : depth > 1
-                ? Math.max(minLength, 3)
-                : Math.max(minLength, MAX_COLLECTION_SIZE);
-          const elemArb = buildTypeArb(coreType.args[0], ir, {
-            pools,
-            strictPool,
-            hints,
-            extraLocals,
-            depth: depth + 1,
+          const hasExplicitMax = bounds.maxLength !== null;
+          const elemType = coreType.args[0];
+          const elemArb = buildTypeArb(elemType, ir, { pools, hints, extraLocals, depth: depth + 1 });
+          const plainArb = buildCollectionSizeArb(elemArb, {
+            minLength,
+            maxLength: bounds.maxLength,
+            hasExplicitMax,
+            depth,
+            build: (items) => makeSet(items),
           });
-          baseArb = fc.array(elemArb, { minLength, maxLength }).map((items) => makeSet(items));
+          const pInfo = poolKeyForType(elemType, ir);
+          const poolItems = pInfo && pools?.[pInfo.key]?.filter((v) => checkPreds(v, pInfo.outerPreds, ir, extraLocals));
+          if (poolItems && poolItems.length > 0 && minLength <= poolItems.length && (!hasExplicitMax || bounds.maxLength >= minLength)) {
+            const maxCap = hasExplicitMax ? bounds.maxLength : poolItems.length;
+            const pooledSetArb = fc
+              .tuple(...poolItems.map(() => fc.integer({ min: 0, max: 9 })))
+              .map((rolls) => {
+                const chosen = [];
+                for (let i = 0; i < poolItems.length; i++) {
+                  if (rolls[i] < 9 && chosen.length < maxCap) chosen.push(poolItems[i]);
+                }
+                if (chosen.length < minLength) {
+                  for (const it of poolItems) {
+                    if (chosen.length >= minLength) break;
+                    if (!chosen.some((x) => writEq(x, it))) chosen.push(it);
+                  }
+                }
+                return makeSet(chosen);
+              });
+            baseArb = fc.oneof({ weight: 3, arbitrary: pooledSetArb }, { weight: 1, arbitrary: plainArb });
+          } else {
+            baseArb = plainArb;
+          }
           break;
         }
         case "map": {
           const bounds = extractLengthAndStringBounds(clauses, ir, extraLocals);
           const minLength = bounds.minLength !== null ? bounds.minLength : 0;
-          const maxLength =
-            bounds.maxLength !== null
-              ? Math.min(bounds.maxLength, Math.max(minLength, 6))
-              : depth > 1
-                ? Math.max(minLength, 3)
-                : Math.max(minLength, MAX_COLLECTION_SIZE);
+          const hasExplicitMax = bounds.maxLength !== null;
           const keyType = coreType.args[0];
-          const valArb = buildTypeArb(coreType.args[1], ir, {
-            pools,
-            strictPool,
-            hints,
-            extraLocals,
-            depth: depth + 1,
+          const valType = coreType.args[1];
+          const keyArb = buildTypeArb(keyType, ir, { pools, hints, extraLocals, depth: depth + 1 });
+          const valArb = buildTypeArb(valType, ir, { pools, hints, extraLocals, depth: depth + 1 });
+          const plainArb = buildCollectionSizeArb(fc.tuple(keyArb, valArb), {
+            minLength,
+            maxLength: bounds.maxLength,
+            hasExplicitMax,
+            depth,
+            build: (entries) => makeMap(entries),
           });
-          // When strictPool is active and keys come from a named alias pool, also cover all pool keys
-          // frequently so downstream parameters referencing the same pool collide with map keys.
-          const keyAliasName =
-            keyType.t === "named" && ir?.types?.[keyType.name.name]?.body.kind === "alias" ? keyType.name.name : null;
-          const poolKeys = keyAliasName && pools?.[keyAliasName];
-          const keyArb = buildTypeArb(keyType, ir, {
-            pools,
-            strictPool,
-            hints,
-            extraLocals,
-            depth: depth + 1,
-          });
-          const randomMapArb = fc
-            .array(fc.tuple(keyArb, valArb), { minLength, maxLength })
-            .map((entries) => makeMap(entries));
-          if (strictPool && poolKeys && poolKeys.length > 0 && poolKeys.length >= minLength && poolKeys.length <= maxLength) {
-            const fullPoolMapArb = fc
-              .tuple(...poolKeys.map((k) => valArb.map((v) => [k, v])))
-              .map((entries) => makeMap(entries));
-            baseArb = fc.oneof({ weight: 3, arbitrary: fullPoolMapArb }, { weight: 1, arbitrary: randomMapArb });
+          const pInfo = poolKeyForType(keyType, ir);
+          const poolKeys = pInfo && pools?.[pInfo.key]?.filter((v) => checkPreds(v, pInfo.outerPreds, ir, extraLocals));
+          if (poolKeys && poolKeys.length > 0 && minLength <= poolKeys.length && (!hasExplicitMax || bounds.maxLength >= minLength)) {
+            const maxCap = hasExplicitMax ? bounds.maxLength : poolKeys.length;
+            const pooledMapArb = fc
+              .tuple(...poolKeys.map((k) => fc.tuple(fc.integer({ min: 0, max: 9 }), valArb).map(([r, v]) => [r, k, v])))
+              .map((rows) => {
+                const entries = [];
+                for (const [roll, k, v] of rows) {
+                  if (roll < 9 && entries.length < maxCap) entries.push([k, v]);
+                }
+                if (entries.length < minLength) {
+                  for (const [, k, v] of rows) {
+                    if (entries.length >= minLength) break;
+                    if (!entries.some(([ek]) => writEq(ek, k))) entries.push([k, v]);
+                  }
+                }
+                return makeMap(entries);
+              });
+            baseArb = fc.oneof({ weight: 3, arbitrary: pooledMapArb }, { weight: 1, arbitrary: plainArb });
           } else {
-            baseArb = randomMapArb;
+            baseArb = plainArb;
           }
           break;
         }
@@ -888,13 +1019,7 @@ function buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLoc
           if (td && td.body.kind === "record") {
             const fieldArbs = {};
             for (const f of td.body.fields) {
-              fieldArbs[f.name.name] = buildTypeArb(f.ty, ir, {
-                pools,
-                strictPool,
-                hints,
-                extraLocals,
-                depth: depth + 1,
-              });
+              fieldArbs[f.name.name] = buildTypeArb(f.ty, ir, { pools, hints, extraLocals, depth: depth + 1 });
             }
             baseArb = fc.record(fieldArbs).map((fields) => makeRecord(name, fields));
             if (td.body.invariant) {
@@ -911,13 +1036,7 @@ function buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLoc
               }
               const fieldArbs = {};
               for (const f of v.fields) {
-                fieldArbs[f.name.name] = buildTypeArb(f.ty, ir, {
-                  pools,
-                  strictPool,
-                  hints,
-                  extraLocals,
-                  depth: depth + 1,
-                });
+                fieldArbs[f.name.name] = buildTypeArb(f.ty, ir, { pools, hints, extraLocals, depth: depth + 1 });
               }
               return fc.record(fieldArbs).map((fields) => makeVariant(name, v.name.name, fields));
             });
@@ -939,14 +1058,13 @@ function buildUnpooledTypeArb(typeExpr, ir, { pools, strictPool, hints, extraLoc
   return baseArb;
 }
 
-function buildSourceScheduleArb(retType, ir, pools, hints, len = SOURCE_SCHEDULE_LEN) {
+function buildSourceScheduleArb(retType, ir, pools, hints, len = GENERATOR_CAPS.SOURCE_SCHEDULE_LEN) {
   const { preds } = unwrapType(retType, ir);
   const usesPrev = preds.some((p) => exprMentionsName(p, "prev"));
   if (!usesPrev) {
     const elemArb = buildTypeArb(retType, ir, { pools, hints });
     return fc.array(elemArb, { minLength: len, maxLength: len });
   }
-  // Sequentially generate values where each step sees `prev` = previous element.
   let seqArb = fc.constant([]);
   for (let i = 0; i < len; i++) {
     seqArb = seqArb.chain((acc) => {
@@ -993,39 +1111,175 @@ function buildPortConfigArb(portDecl, ir, pools, hints) {
     }));
 }
 
-function buildPoolsArb(aliasNames, ir, hints) {
-  if (aliasNames.length === 0) return fc.constant({ pools: {}, strictPool: false });
+function buildPoolsArb(poolSpecs, ir, hints) {
+  const { aliases, anonPrims } = poolSpecs;
+  if (aliases.length === 0 && anonPrims.length === 0) return fc.constant({});
+
   const poolRec = {};
-  for (const name of aliasNames) {
+  const dedup = (arr) => {
+    const out = [];
+    for (const item of arr) {
+      if (!out.some((x) => writEq(x, item))) out.push(item);
+    }
+    return out;
+  };
+
+  for (const name of aliases) {
     const te = { t: "named", name: { name, span: {} }, args: [], span: {} };
     const elemArb = buildUnpooledTypeArb(te, ir, {
       pools: null,
-      strictPool: false,
       hints,
       extraLocals: {},
-      depth: 0,
+      depth: 1,
       aliasName: name,
     });
-    poolRec[name] = fc.array(elemArb, { minLength: 2, maxLength: 4 }).map((arr) => {
-      const dedup = [];
-      for (const item of arr) {
-        if (!dedup.some((x) => writEq(x, item))) dedup.push(item);
-      }
-      return dedup;
-    });
+    // Prefer 2..4 values (75%) so "same" and "different" both occur, with 1..4 (25%) for singletons.
+    poolRec[name] = fc.oneof(
+      { weight: 3, arbitrary: fc.array(elemArb, { minLength: 2, maxLength: 4 }).map(dedup) },
+      { weight: 1, arbitrary: fc.array(elemArb, { minLength: 1, maxLength: 4 }).map(dedup) }
+    );
   }
-  return fc.record({
-    pools: fc.record(poolRec),
-    strictPool: fc.oneof({ weight: 7, arbitrary: fc.constant(true) }, { weight: 3, arbitrary: fc.constant(false) }),
+
+  for (const primName of anonPrims) {
+    const te = { t: "named", name: { name: primName, span: {} }, args: [], span: {} };
+    const elemArb = buildUnpooledTypeArb(te, ir, {
+      pools: null,
+      hints,
+      extraLocals: {},
+      depth: 1,
+      aliasName: null,
+    });
+    poolRec[`~${primName}`] = fc.array(elemArb, { minLength: 1, maxLength: 4 }).map(dedup);
+  }
+
+  return fc.record(poolRec);
+}
+
+// Identify `raises ... when` clauses that depend only on value parameters (no ports, no fn calls).
+function getPreCallWhens(fnDecl, ir) {
+  const blocked = new Set(["result", "error"]);
+  for (const p of fnDecl.params) {
+    if (isPortType(p.ty, ir)) blocked.add(p.name.name);
+  }
+  for (const fnName of Object.keys(ir.fns || {})) {
+    blocked.add(fnName);
+  }
+  return (fnDecl.raises || []).filter((rc) => {
+    if (!rc.when) return false;
+    const names = collectNames(rc.when);
+    for (const n of names) {
+      if (blocked.has(n)) return false;
+    }
+    return true;
   });
+}
+
+function nonEmptyArgScore(nonPortArgs) {
+  let score = 0;
+  for (const v of nonPortArgs) {
+    if (Array.isArray(v)) {
+      if (v.length > 0) score++;
+    } else if (isMap(v)) {
+      if (v.entries.length > 0) score++;
+    } else if (isSet(v)) {
+      if (v.items.length > 0) score++;
+    } else if (typeof v === "string") {
+      if (v.length > 0) score++;
+    } else {
+      score++;
+    }
+  }
+  return score;
+}
+
+// Stratifies generated cases across argument-only `raises ... when` regions (matching Python
+// `session.py:draw_inputs`): free draw, no condition holds (exercises `ensures` & `returned`),
+// and each individual `when` condition, preferring non-empty collections while preserving full
+// shrinking of the chosen case via `innerArb.shrink`.
+class StratifiedCaseArbitrary extends fc.Arbitrary {
+  constructor(innerArb, fnDecl, whens, ir) {
+    super();
+    this.innerArb = innerArb;
+    this.fnDecl = fnDecl;
+    this.whens = whens;
+    this.ir = ir;
+    this.valueParams = fnDecl.params.filter((p) => !isPortType(p.ty, ir));
+  }
+
+  _evalPre(nonPortArgs) {
+    const params = {};
+    for (let i = 0; i < this.valueParams.length; i++) {
+      params[this.valueParams[i].name.name] = nonPortArgs[i];
+    }
+    const ctx = { ir: this.ir, locals: {}, params, oldParams: params, fnCaller: null };
+    for (const req of this.fnDecl.requires || []) {
+      try {
+        if (!evalExpr(req, ctx)) return { reqOk: false, held: [] };
+      } catch {
+        return { reqOk: false, held: [] };
+      }
+    }
+    const held = [];
+    for (let i = 0; i < this.whens.length; i++) {
+      try {
+        if (evalExpr(this.whens[i].when, ctx)) held.push(i);
+      } catch {
+        held.push(i);
+      }
+    }
+    return { reqOk: true, held };
+  }
+
+  generate(mrng, biasFactor) {
+    const target = mrng.nextInt(0, this.whens.length + 1);
+    if (target === 0) {
+      return this.innerArb.generate(mrng, biasFactor);
+    }
+
+    let best = null;
+    let bestScore = -1;
+    const totalArgs = this.valueParams.length;
+
+    for (let attempt = 0; attempt < GENERATOR_CAPS.HAPPY_TRIES; attempt++) {
+      const candidate = this.innerArb.generate(mrng, biasFactor);
+      if (best === null) best = candidate;
+      const { reqOk, held } = this._evalPre(candidate.value.nonPortArgs);
+      if (!reqOk) continue;
+
+      if (target === 1) {
+        if (held.length > 0) continue;
+      } else {
+        const wantedIdx = target - 2;
+        if (!held.includes(wantedIdx)) continue;
+      }
+
+      const score = nonEmptyArgScore(candidate.value.nonPortArgs);
+      if (score > bestScore) {
+        best = candidate;
+        bestScore = score;
+      }
+      if (score === totalArgs) {
+        return best;
+      }
+    }
+    return best;
+  }
+
+  canShrinkWithoutContext(value) {
+    return this.innerArb.canShrinkWithoutContext(value);
+  }
+
+  shrink(value, context) {
+    return this.innerArb.shrink(value, context);
+  }
 }
 
 export function buildFnCaseArb(fnDecl, ir, hints) {
   const paramTypes = fnDecl.params.map((p) => p.ty);
-  const aliasNames = collectReferencedAliases(paramTypes, ir);
-  const poolsArb = buildPoolsArb(aliasNames, ir, hints);
+  const poolSpecs = collectPoolSpecs(paramTypes, ir);
+  const poolsArb = buildPoolsArb(poolSpecs, ir, hints);
 
-  return poolsArb.chain(({ pools, strictPool }) => {
+  const rawArb = poolsArb.chain((pools) => {
     const nonPortArbs = [];
     const portConfigArbs = {};
 
@@ -1035,7 +1289,7 @@ export function buildFnCaseArb(fnDecl, ir, hints) {
         const portDecl = ir.ports[p.ty.name.name];
         portConfigArbs[pName] = buildPortConfigArb(portDecl, ir, pools, hints);
       } else {
-        nonPortArbs.push(buildTypeArb(p.ty, ir, { pools, strictPool, hints }));
+        nonPortArbs.push(buildTypeArb(p.ty, ir, { pools, hints }));
       }
     }
 
@@ -1044,17 +1298,23 @@ export function buildFnCaseArb(fnDecl, ir, hints) {
       portConfigs: fc.record(portConfigArbs),
     });
   });
+
+  const whens = getPreCallWhens(fnDecl, ir);
+  if (whens.length > 0) {
+    return new StratifiedCaseArbitrary(rawArb, fnDecl, whens, ir);
+  }
+  return rawArb;
 }
 
 export function buildLawCaseArb(lawDecl, ir, hints) {
   const binderTypes = lawDecl.binders.map((b) => b.ty);
-  const aliasNames = collectReferencedAliases(binderTypes, ir);
-  const poolsArb = buildPoolsArb(aliasNames, ir, hints);
+  const poolSpecs = collectPoolSpecs(binderTypes, ir);
+  const poolsArb = buildPoolsArb(poolSpecs, ir, hints);
 
-  return poolsArb.chain(({ pools, strictPool }) => {
+  return poolsArb.chain((pools) => {
     const binderArbs = {};
     for (const b of lawDecl.binders) {
-      binderArbs[b.name.name] = buildTypeArb(b.ty, ir, { pools, strictPool, hints });
+      binderArbs[b.name.name] = buildTypeArb(b.ty, ir, { pools, hints });
     }
     return fc.record(binderArbs);
   });
