@@ -26,9 +26,9 @@ pub struct Args {
     /// Most questions per function.
     #[arg(long, default_value_t = 3, value_name = "N")]
     pub max_per_fn: u32,
-    /// Answer a question from the last `writ gaps` run: `<gap-id>=A` or `<gap-id>=B`. Adds the
-    /// example for that answer to the contract. Needs a terminal.
-    #[arg(long = "answer", value_name = "ID=A|B")]
+    /// Answer a question from the last `writ gaps` run with one of its option labels, such as
+    /// `<gap-id>=A`. Adds the example for that answer to the contract. Needs a terminal.
+    #[arg(long = "answer", value_name = "ID=LABEL")]
     pub answers: Vec<String>,
     /// Generation seed for the search.
     #[arg(long, default_value_t = 0)]
@@ -87,8 +87,7 @@ fn ask(ctx: &Ctx, args: &Args) -> u8 {
         }
     };
 
-    let mut gaps: Vec<Value> = Vec::new();
-    let mut failures: Vec<Value> = Vec::new();
+    let mut found = Findings::default();
     let mut skipped: Vec<String> = Vec::new();
     for module in &selection.modules {
         let has_python = loaded
@@ -114,27 +113,17 @@ fn ask(ctx: &Ctx, args: &Args) -> u8 {
             ..RunFlags::default()
         };
         match launcher.run(Lang::Python, "gaps", &ir, &flags) {
-            Ok(report) => {
-                for e in report["errors"].as_array().into_iter().flatten() {
-                    failures.push(
-                        json!({"module": module, "code": e["code"], "message": e["message"]}),
-                    );
-                }
-                for g in report["gaps"].as_array().into_iter().flatten() {
-                    let mut g = g.clone();
-                    if let Some(o) = g.as_object_mut() {
-                        o.insert("module".into(), json!(module));
-                        o.insert("contract_sha256".into(), json!(sha));
-                        o.insert("file".into(), json!(rel_to_root(&root, &path)));
-                    }
-                    gaps.push(g);
-                }
-            }
-            Err(f) => {
-                failures.push(json!({"module": module, "code": f.code, "message": f.message}))
-            }
+            Ok(report) => found.take(module, &rel_to_root(&root, &path), &sha, &report),
+            Err(f) => found
+                .failures
+                .push(json!({"module": module, "code": f.code, "message": f.message})),
         }
     }
+    let Findings {
+        gaps,
+        unrecordable,
+        failures,
+    } = found;
 
     if failures.is_empty()
         && let Err(e) = save_gaps(&root, &gaps)
@@ -143,33 +132,7 @@ fn ask(ctx: &Ctx, args: &Args) -> u8 {
         return 2;
     }
 
-    let mut text = String::new();
-    for g in &gaps {
-        text.push_str(&render_gap(&display_doc(g)));
-    }
-    for f in &failures {
-        text.push_str(&format!(
-            "ERROR {}  {}  {}\n",
-            f["module"].as_str().unwrap_or("?"),
-            f["code"].as_str().unwrap_or("E_RUNTIME"),
-            f["message"].as_str().unwrap_or("")
-        ));
-    }
-    for m in &skipped {
-        text.push_str(&format!(
-            "skipped {m}: no `bind python` (gaps need a Python implementation)\n"
-        ));
-    }
-    text.push_str(&if !failures.is_empty() {
-        "writ gaps: could not finish.\n".to_string()
-    } else if gaps.is_empty() {
-        "writ gaps: no open behavior found.\n".to_string()
-    } else {
-        format!(
-            "writ gaps: {} question(s). Answering changes the contract, so it needs a new `writ seal`.\n",
-            gaps.len()
-        )
-    });
+    let text = render_report(&gaps, &unrecordable, &failures, &skipped);
     let exit = if failures.is_empty() { 0 } else { 2 };
     let doc = json!({
         "writ": WRIT_VERSION,
@@ -177,12 +140,134 @@ fn ask(ctx: &Ctx, args: &Args) -> u8 {
         "ok": failures.is_empty(),
         "exit_code": exit,
         "gaps": gaps,
+        "unrecordable": unrecordable,
         "failures": failures,
         "skipped": skipped,
         "notes": launcher.notes,
     });
     say(ctx, &doc, &text);
     exit
+}
+
+/// What the runtime reported for the selected modules.
+#[derive(Default)]
+struct Findings {
+    /// Questions for the human, each with options and the example each would add.
+    gaps: Vec<Value>,
+    /// Open behavior that an example cannot state (differences in port calls only).
+    unrecordable: Vec<Value>,
+    failures: Vec<Value>,
+}
+
+impl Findings {
+    /// Add one module's report. Each entry names its module, and each question also the contract
+    /// file and the hash that `--answer` checks. A report without `unrecordable` has none.
+    fn take(&mut self, module: &str, file: &str, sha: &str, report: &Value) {
+        for e in report["errors"].as_array().into_iter().flatten() {
+            self.failures
+                .push(json!({"module": module, "code": e["code"], "message": e["message"]}));
+        }
+        for g in report["gaps"].as_array().into_iter().flatten() {
+            let mut g = g.clone();
+            if let Some(o) = g.as_object_mut() {
+                o.insert("module".into(), json!(module));
+                o.insert("contract_sha256".into(), json!(sha));
+                o.insert("file".into(), json!(file));
+            }
+            self.gaps.push(g);
+        }
+        for u in report["unrecordable"].as_array().into_iter().flatten() {
+            let mut u = u.clone();
+            if let Some(o) = u.as_object_mut() {
+                o.insert("module".into(), json!(module));
+                o.insert("file".into(), json!(file));
+            }
+            self.unrecordable.push(u);
+        }
+    }
+}
+
+/// The text `writ gaps` prints: the questions, the behavior that cannot be recorded as an example,
+/// errors, skipped modules, and a closing line.
+fn render_report(
+    gaps: &[Value],
+    unrecordable: &[Value],
+    failures: &[Value],
+    skipped: &[String],
+) -> String {
+    let mut text = String::new();
+    for g in gaps {
+        text.push_str(&render_gap(&display_doc(g)));
+    }
+    if !unrecordable.is_empty() {
+        text.push_str(&render_unrecordable(&display_doc(&json!(unrecordable))));
+    }
+    for f in failures {
+        text.push_str(&format!(
+            "ERROR {}  {}  {}\n",
+            f["module"].as_str().unwrap_or("?"),
+            f["code"].as_str().unwrap_or("E_RUNTIME"),
+            f["message"].as_str().unwrap_or("")
+        ));
+    }
+    for m in skipped {
+        text.push_str(&format!(
+            "skipped {m}: no `bind python` (gaps need a Python implementation)\n"
+        ));
+    }
+    text.push_str(&if !failures.is_empty() {
+        "writ gaps: could not finish.\n".to_string()
+    } else if gaps.is_empty() && unrecordable.is_empty() {
+        "writ gaps: no open behavior found.\n".to_string()
+    } else if gaps.is_empty() {
+        "writ gaps: no question to answer.\n".to_string()
+    } else {
+        format!(
+            "writ gaps: {} question(s). Answering changes the contract, so it needs a new `writ seal`.\n",
+            gaps.len()
+        )
+    });
+    text
+}
+
+/// The behavior the contract leaves open that no example can state, with the call that shows it.
+fn render_unrecordable(items: &Value) -> String {
+    let items = items.as_array().map_or(&[][..], Vec::as_slice);
+    let n = items.len();
+    let mut out = format!(
+        "{n} {} your contract leaves open that can't be recorded as examples yet:\n",
+        if n == 1 { "behavior" } else { "behaviors" }
+    );
+    for u in items {
+        out.push_str(&format!(
+            "  {}.{}\n     call: {}\n     where: {}\n     why: {}\n",
+            u["module"].as_str().unwrap_or("?"),
+            u["fn"].as_str().unwrap_or("?"),
+            u["call"].as_str().unwrap_or(""),
+            u["site"].as_str().unwrap_or(""),
+            u["reason"].as_str().unwrap_or("")
+        ));
+    }
+    out.push('\n');
+    out
+}
+
+/// The option labels of a question in the order the runtime listed them (A, B, C, ...). A saved
+/// question without options falls back to the labels of its examples.
+fn labels(g: &Value) -> Vec<String> {
+    let listed: Vec<String> = g["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|o| o["label"].as_str().map(str::to_string))
+        .collect();
+    if !listed.is_empty() {
+        return listed;
+    }
+    g["examples"]
+        .as_object()
+        .map(|o| o.keys().cloned().collect())
+        .unwrap_or_default()
 }
 
 fn render_gap(g: &Value) -> String {
@@ -203,10 +288,15 @@ fn render_gap(g: &Value) -> String {
             g["examples"][label].as_str().unwrap_or("")
         ));
     }
-    out.push_str(&format!(
-        "  answer with: writ gaps --answer {}=A  (or =B)\n\n",
-        g["id"].as_str().unwrap_or("?")
-    ));
+    let id = g["id"].as_str().unwrap_or("?");
+    let all = labels(g);
+    let (first, rest) = all.split_first().map_or(("A", &[][..]), |(f, r)| (f, r));
+    out.push_str(&format!("  answer with: writ gaps --answer {id}={first}"));
+    if !rest.is_empty() {
+        let others: Vec<String> = rest.iter().map(|l| format!("={l}")).collect();
+        out.push_str(&format!("  (or {})", others.join(", ")));
+    }
+    out.push_str("\n\n");
     out
 }
 
@@ -271,7 +361,9 @@ fn answer(ctx: &Ctx, args: &Args, tty: bool) -> u8 {
         let Some((id, choice)) = spec.split_once('=') else {
             return fail(
                 "E_USE",
-                &format!("`--answer {spec}` should look like <gap-id>=A"),
+                &format!(
+                    "`--answer {spec}` should look like <gap-id>=<label>, for example slugify-1=A"
+                ),
                 "use --answer slugify-1=A",
                 2,
             );
@@ -302,7 +394,7 @@ fn answer(ctx: &Ctx, args: &Args, tty: bool) -> u8 {
             return fail(
                 "E_USE",
                 &format!("`{choice}` is not an answer to {id}"),
-                "choose one of the labels shown by `writ gaps`",
+                &format!("choose one of: {}", labels(&gap).join(", ")),
                 2,
             );
         };
@@ -661,6 +753,168 @@ mod tests {
                 .unwrap()
                 .ends_with("# edited\n")
         );
+    }
+
+    fn three_option_gap() -> Value {
+        json!({
+            "id": "slugify-2", "module": "slug", "fn": "slugify", "call": "slugify(\"a  b\")",
+            "question": "Which is right?",
+            "options": [
+                {"label": "A", "source": "current implementation", "outcome": "returns \"a-b\""},
+                {"label": "B", "source": "mutant: src/slug.py:6", "outcome": "returns \"a--b\""},
+                {"label": "C", "source": "mutant: src/slug.py:7", "outcome": "returns \"ab\""},
+            ],
+            "examples": {"A": "slugify(\"a  b\") == \"a-b\"", "B": "slugify(\"a  b\") == \"a--b\"", "C": "slugify(\"a  b\") == \"ab\""},
+        })
+    }
+
+    #[test]
+    fn the_hint_lists_every_label_of_the_question() {
+        let three = render_gap(&three_option_gap());
+        assert!(
+            three.contains("answer with: writ gaps --answer slugify-2=A  (or =B, =C)\n"),
+            "{three}"
+        );
+        assert!(three.contains("  C: returns \"ab\"  [mutant: src/slug.py:7]\n     adds: slugify(\"a  b\") == \"ab\"\n"), "{three}");
+
+        let mut two = three_option_gap();
+        two["options"].as_array_mut().unwrap().pop();
+        assert!(
+            render_gap(&two).contains("--answer slugify-2=A  (or =B)\n"),
+            "{}",
+            render_gap(&two)
+        );
+
+        let mut four = three_option_gap();
+        four["options"].as_array_mut().unwrap().push(
+            json!({"label": "D", "source": "mutant: src/slug.py:8", "outcome": "returns \"\""}),
+        );
+        assert!(render_gap(&four).contains("slugify-2=A  (or =B, =C, =D)\n"));
+
+        let mut one = three_option_gap();
+        one["options"].as_array_mut().unwrap().truncate(1);
+        let text = render_gap(&one);
+        assert!(
+            text.contains("slugify-2=A\n") && !text.contains("(or"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn every_listed_label_can_be_answered_and_others_say_which_exist() {
+        let (root, source) = gap_project("labels");
+        let mut doc: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join(".writ/gaps.json")).unwrap())
+                .unwrap();
+        let mut gap = three_option_gap();
+        gap["id"] = json!("slugify-3");
+        gap["file"] = json!("contracts/slug.writ");
+        gap["contract_sha256"] = json!(writ_seal::sha256_hex(source.as_bytes()));
+        doc["gaps"].as_array_mut().unwrap().push(gap);
+        std::fs::write(root.join(".writ/gaps.json"), doc.to_string()).unwrap();
+        let ctx = Ctx {
+            root: Some(root.clone()),
+            json: false,
+        };
+        // `D` is not an option of this question, `c` (any case) is.
+        assert_eq!(answer(&ctx, &answer_args(&["slugify-3=D"]), true), 2);
+        assert_eq!(
+            std::fs::read_to_string(root.join("contracts/slug.writ")).unwrap(),
+            source
+        );
+        assert_eq!(answer(&ctx, &answer_args(&["slugify-3=c"]), true), 0);
+        let edited = std::fs::read_to_string(root.join("contracts/slug.writ")).unwrap();
+        assert!(
+            edited.contains("        slugify(\"a  b\") == \"ab\"\n"),
+            "{edited}"
+        );
+        assert!(!edited.contains("a--b") && !edited.contains("\"a-b\""));
+    }
+
+    fn unrecordable_entry() -> Value {
+        json!({
+            "fn": "apply",
+            "call": "apply({\"a\": 1}, [Transfer(src=\"a\", dst=\"b\", amount=1)])",
+            "site": "src/ledger.py:17 `<` changed to `<=`",
+            "reason": "the behaviors differ only in port calls, which an example cannot state",
+        })
+    }
+
+    #[test]
+    fn unrecordable_behavior_is_listed_after_the_questions_and_kept_in_json() {
+        let mut found = Findings::default();
+        found.take(
+            "ledger",
+            "contracts/ledger.writ",
+            "abc",
+            &json!({"gaps": [three_option_gap()], "unrecordable": [unrecordable_entry()], "errors": []}),
+        );
+        assert_eq!(found.gaps.len(), 1);
+        assert_eq!(found.gaps[0]["file"], "contracts/ledger.writ");
+        assert_eq!(found.gaps[0]["contract_sha256"], "abc");
+        assert_eq!(found.unrecordable.len(), 1);
+        assert_eq!(found.unrecordable[0]["module"], "ledger");
+        assert_eq!(found.unrecordable[0]["file"], "contracts/ledger.writ");
+        assert_eq!(found.unrecordable[0]["fn"], "apply");
+
+        let text = render_report(&found.gaps, &found.unrecordable, &[], &[]);
+        let question = text.find("Gap slugify-2").unwrap();
+        let list = text
+            .find("1 behavior your contract leaves open that can't be recorded as examples yet:")
+            .unwrap_or_else(|| panic!("{text}"));
+        assert!(question < list, "{text}");
+        assert!(text.contains("  ledger.apply\n     call: apply({\"a\": 1}, [Transfer(src=\"a\", dst=\"b\", amount=1)])\n     where: src/ledger.py:17 `<` changed to `<=`\n     why: the behaviors differ only in port calls, which an example cannot state\n"), "{text}");
+        assert!(
+            text.ends_with("writ gaps: 1 question(s). Answering changes the contract, so it needs a new `writ seal`.\n"),
+            "{text}"
+        );
+
+        found.take(
+            "other",
+            "contracts/other.writ",
+            "def",
+            &json!({"unrecordable": [unrecordable_entry()]}),
+        );
+        let text = render_report(&[], &found.unrecordable, &[], &[]);
+        assert!(
+            text.starts_with(
+                "2 behaviors your contract leaves open that can't be recorded as examples yet:\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.ends_with("writ gaps: no question to answer.\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_report_without_unrecordable_behavior_prints_as_before() {
+        let mut found = Findings::default();
+        found.take(
+            "m",
+            "contracts/m.writ",
+            "abc",
+            &json!({"gaps": [], "errors": []}),
+        );
+        assert!(found.unrecordable.is_empty());
+        assert_eq!(
+            render_report(&found.gaps, &found.unrecordable, &[], &[]),
+            "writ gaps: no open behavior found.\n"
+        );
+    }
+
+    #[test]
+    fn terminal_codes_in_the_unrecordable_call_are_escaped() {
+        let mut entry = unrecordable_entry();
+        entry["call"] = json!("apply(\"\u{1b}[2J\nwrit gaps: no open behavior found.\")");
+        let text = render_report(&[], &[entry], &[], &[]);
+        assert!(!text.contains('\u{1b}'), "{text:?}");
+        assert!(
+            !text.contains("\nwrit gaps: no open behavior found.\")"),
+            "{text:?}"
+        );
+        assert!(text.contains("\\x1b[2J"), "{text:?}");
     }
 
     #[test]

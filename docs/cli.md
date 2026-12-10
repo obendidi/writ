@@ -113,11 +113,21 @@ with no bind. Exit 1 when a function is satisfied by a trivial implementation.
 
 ### `writ gaps`
 
-`writ gaps` prints questions, each with options A and B and the `examples:` line each would add, and saves
-them to `.writ/gaps.json` (ignored by git). `writ gaps --answer <gap-id>=A|B` (repeatable) appends the
-chosen example under the right function's `examples:` block with a minimal text edit, checks that the
-contract still parses, and tells the human to re-seal. It refuses when stdin is not a terminal
-(`E_GAPS_NO_TTY`) and when the contract changed since the questions were asked (`E_GAPS_STALE`).
+`writ gaps` prints questions, each with two or more options (A, B, C, ...) and the `examples:` line each
+would add, and saves them to `.writ/gaps.json` (ignored by git). Each question ends with an `answer with:`
+line that lists every label of that question. `writ gaps --answer <gap-id>=<label>` (repeatable; the label
+is any option of that question, in either case) appends the chosen example under the right function's
+`examples:` block with a minimal text edit, checks that the contract still parses, and tells the human to
+re-seal. It refuses when stdin is not a terminal (`E_GAPS_NO_TTY`) and when the contract changed since the
+questions were asked (`E_GAPS_STALE`); a label the question does not have is `E_USE` and names the labels it has.
+
+Behavior the contract leaves open that no example can state (the alternatives differ only in port calls)
+is not asked. It is listed after the questions as "N behaviors your contract leaves open that can't be
+recorded as examples yet", each with its function, the call that shows it, the code site, and the reason.
+Nothing in this list can be answered or sealed; it tells the human where the contract is silent.
+
+With `--json` the document has `gaps` (the questions, as in `.writ/gaps.json`) and `unrecordable` (the
+same entries with `module`, `file`, `fn`, `call`, `site`, `reason`; an empty list when there are none).
 
 ### `writ seal`
 
