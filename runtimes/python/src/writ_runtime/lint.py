@@ -25,7 +25,7 @@ class _Raised(Exception):
 
 
 def run_lint(c: Contract, seed: int, cases: int, timeout_ms: int, only: list[str] | None):
-    session = Session(c, module=None, seed=seed, cases=min(cases, LINT_CASES), timeout_ms=timeout_ms)
+    session = Session(c, pool=None, seed=seed, cases=min(cases, LINT_CASES), timeout_ms=timeout_ms)
     result = {"requires_acceptance": {}, "weak": [], "warnings": []}
     names = [n for n in c.local_fns() if not only or n in only]
     for name in names:
@@ -82,7 +82,7 @@ def _accepted(session: Session, spec, impl) -> bool:
                 reject()
             from .session import GenResponder
 
-            _o, vs = session.run_case(spec, impl, args, ps, GenResponder(session.builder, data))
+            _o, vs = session.run_case(spec, impl, args, ps, GenResponder(session.builder, data), rerun=False)
             if vs:
                 raise engine.Found(vs[0])
 

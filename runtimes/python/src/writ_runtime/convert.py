@@ -9,6 +9,7 @@ import enum as _enum
 from .errors import EvalError
 from .evaluator import NO_CALLS
 from .render import render, render_native
+from .subject import RemoteEnumMember
 from .types import TAlias, TEnum, TList, TMap, TOpt, TPrim, TRecord, TRefined, TSet, TTuple, T
 from .values import EnumVal, Record
 
@@ -184,6 +185,8 @@ class Converter:
         raise ShapeError(path, f"expected {t.name}, got {_describe(x)}")
 
     def _enum_from_native(self, t: TEnum, x, path: str, env):
+        if isinstance(x, RemoteEnumMember):
+            x = x.value if isinstance(x.value, str) and x.value in t.variants else x.name
         if isinstance(x, _enum.Enum):
             x = x.value if isinstance(x.value, str) and x.value in t.variants else x.name
         if t.unit_only:

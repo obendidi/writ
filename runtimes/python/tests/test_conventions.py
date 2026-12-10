@@ -9,7 +9,7 @@ from fractions import Fraction
 import pytest
 
 from writ_runtime import conventions
-from writ_runtime.mutate import Context, apply, enumerate_mutants, load_mutant, probe_for
+from writ_runtime.mutate import Context, apply, compile_mutant, enumerate_mutants, probe_for
 
 
 @pytest.mark.parametrize(
@@ -126,8 +126,11 @@ def test_convention_sites_are_found():
 
 
 def _load(source, m):
-    original = types.ModuleType("mod")
-    return load_mutant(source, m, original, "<mod>")
+    """Run a mutant here (the runtime runs them in the subject process)."""
+    mod = types.ModuleType("mod")
+    mod.__dict__["_writ_conv"] = conventions
+    exec(compile_mutant(source, m, "<mod>"), mod.__dict__)  # noqa: S102
+    return mod
 
 
 def test_rounding_and_range_mutants_behave_as_labelled():

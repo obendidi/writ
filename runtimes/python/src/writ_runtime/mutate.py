@@ -16,13 +16,9 @@ one place in the code, each with a human label:
 from __future__ import annotations
 
 import ast
-import contextlib
 import copy
-import decimal
-import io
-import types
 
-from . import ambient, conventions
+from . import conventions
 
 _CMP_SWAPS = {
     ast.Lt: [ast.LtE],
@@ -614,27 +610,9 @@ def probe_for(site_alternative: Mutant) -> Mutant | None:
     return Mutant(-1 - m.node_index, m.node_index, op, m.line, "probe", m.site, m.family, "probe", m.site_label, m.subject)
 
 
-def load_mutant(source: str, m: Mutant, original: types.ModuleType, path: str) -> types.ModuleType | None:
-    """Execute a mutant as a fresh module object sharing the original's identity (name, package, file),
-    so relative imports resolve. Returns None when the mutant does not even load."""
+def compile_mutant(source: str, m: Mutant, path: str):
+    """The code object of a mutant (it runs in the subject process), or None when it does not compile."""
     try:
-        code = compile(apply(source, m), path, "exec")
+        return compile(apply(source, m), path, "exec")
     except (SyntaxError, ValueError, TypeError):
         return None
-    mod = types.ModuleType(original.__name__)
-    mod.__file__ = getattr(original, "__file__", path)
-    mod.__package__ = getattr(original, "__package__", None)
-    mod.__spec__ = getattr(original, "__spec__", None)
-    if hasattr(original, "__path__"):
-        mod.__path__ = original.__path__
-    mod.__dict__[_CONV] = conventions
-    mod.__dict__[_DECIMAL] = decimal
-    try:
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            exec(code, mod.__dict__)  # noqa: S102 - running the implementation under test is the point
-    except BaseException as e:  # noqa: BLE001
-        if isinstance(e, KeyboardInterrupt):
-            raise
-        return None
-    ambient.patch_module_globals(mod)
-    return mod

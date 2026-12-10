@@ -14,7 +14,9 @@ import traceback
 from . import ambient
 from .convert import ShapeError
 from .errors import CallTimeout, ContractFault, EvalError, PortMisuse
+from . import subject as wire
 from .ports import GUARD, PortRuntime, Responder
+from .subjects import SubjectError, SubjectFn
 from .render import render
 from .values import EnumVal
 
@@ -54,6 +56,8 @@ class Outcome:
         "fault",
         "misuse",
         "code",
+        "trace",
+        "probe",
     )
 
     def __init__(self):
@@ -75,6 +79,8 @@ class Outcome:
         self.fault: EvalError | None = None
         self.misuse: str | None = None
         self.code: str | None = None
+        self.trace: list = []
+        self.probe = 0
 
     # ---- descriptions ------------------------------------------------------------------------
 
@@ -198,6 +204,8 @@ class Runner:
         self.conv = conv
         self.timeout_s = timeout_s
         self.default_tracer = None  # line tracer applied to calls that pass none (coverage in `gaps`)
+        self.coverage: set | None = None  # lines of `coverage_file` executed by subject calls (`gaps`)
+        self.coverage_file: str | None = None
 
     def make_ports(self, spec, port_states: dict, responder: Responder) -> dict[str, PortRuntime]:
         ports = {}
@@ -207,7 +215,15 @@ class Runner:
             )
         return ports
 
-    def run(self, spec, impl, args: dict, port_states: dict, responder: Responder, tracer=None) -> Outcome:
+    def run(
+        self, spec, impl, args: dict, port_states: dict, responder: Responder, tracer=None, trace: bool = False,
+        fresh=None,
+    ) -> Outcome:
+        """Run one call. An implementation function runs in the subject process (`trace` asks it for an
+        execution slice, `fresh` names another subject process to use); a plain callable (the runtime's
+        own trivial implementations in `lint`) runs here."""
+        if isinstance(impl, SubjectFn):
+            return self._run_subject(spec, impl, args, port_states, responder, trace, fresh)
         if tracer is None:
             tracer = self.default_tracer
         o = Outcome()
@@ -287,6 +303,147 @@ class Runner:
                 o.fault = e
         return o
 
+    def _run_subject(self, spec, fn: SubjectFn, args, port_states, responder, trace, fresh) -> Outcome:
+        o = Outcome()
+        o.args_before = args
+        ports = self.make_ports(spec, port_states, responder)
+        o.ports = ports
+        payload = []
+        for p in spec.params:
+            if p.is_port:
+                payload.append({"port": p.name, "methods": ports[p.name].impl_method_kinds()})
+            else:
+                payload.append({"v": wire.encode(self.conv.to_native(p.type, args[p.name]))})
+        fields = {code: [self.conv.field_name(f) for f, _t in self.c.variant_fields(code)] for code in spec.declared}
+        request = {"args": payload, "fields": fields}
+        if trace:
+            request["trace"] = fn.pool.impl_path
+        elif self.coverage is not None and self.coverage_file:
+            request["lines"] = self.coverage_file
+        stop: dict = {}
+
+        def on_port(msg):
+            port = ports.get(msg.get("port"))
+            method = msg.get("method")
+            if port is None or not isinstance(method, str) or method not in port.impl_methods:
+                raise SubjectError("garbage", "the implementation's process called a port method it was not given")
+            sink = port.impl_methods[method] == "sink"
+            try:
+                pargs = [wire.decode(a) for a in msg.get("args") or []]
+                raw_kwargs = msg.get("kwargs") or {}
+                if not isinstance(raw_kwargs, dict):
+                    raise wire.WireError("malformed keyword arguments")
+                pkwargs = {str(k): wire.decode(v) for k, v in raw_kwargs.items()}
+            except wire.WireError as e:
+                stop.setdefault("misuse", f"{port.param_name}.{method}() arguments could not be read: {e}")
+                return None if sink else {"op": "port_stop"}
+            try:
+                value = port.handle(method, pargs, pkwargs)
+            except PortMisuse as m:
+                stop.setdefault("misuse", m.message)
+                return None if sink else {"op": "port_stop"}
+            except ContractFault as f:
+                stop.setdefault("fault", f.error)
+                return None if sink else {"op": "port_stop"}
+            if sink:
+                return None
+            return {"op": "port_ret", "value": wire.encode(value)}
+
+        try:
+            done = fn.pool.call(fn, request, self.timeout_s, on_port, fresh=fresh)
+        except SubjectError as e:
+            if "fault" in stop:
+                o.kind, o.fault = "fault", stop["fault"]
+            elif e.kind == "timeout":
+                o.kind = "timeout"
+            else:
+                o.kind = "crash"
+                o.exc_type = "SubjectExit" if e.kind == "died" else "MalformedReply"
+                o.exc_msg = e.message
+            return o
+        o.stdout = str(done.get("stdout") or "")[:4000]
+        amb = done.get("ambient")
+        o.ambient = [str(a)[:200] for a in amb[:20]] if isinstance(amb, list) else []
+        probe = done.get("probe")
+        o.probe = probe if isinstance(probe, int) and not isinstance(probe, bool) else 0
+        lines = done.get("lines")
+        if self.coverage is not None and isinstance(lines, list):
+            self.coverage.update(x for x in lines if isinstance(x, int))
+        if trace and isinstance(done.get("trace"), list):
+            o.trace = _trace_entries(done["trace"])
+        kind = done.get("kind")
+        for key in ("exc_type", "exc_msg", "tb"):
+            if isinstance(done.get(key), str):
+                setattr(o, "exc_tb" if key == "tb" else key, done[key][:4000])
+        if "fault" in stop:
+            o.kind, o.fault = "fault", stop["fault"]
+        elif "misuse" in stop:
+            o.kind, o.misuse = "misuse", stop["misuse"]
+        elif kind == "return":
+            try:
+                o.raw = wire.decode(done.get("value"))
+                o.kind = "return"
+            except wire.WireError as e:
+                o.kind, o.exc_type, o.exc_msg = "crash", "MalformedReply", f"the result could not be read: {e}"
+        elif kind == "unencodable":
+            o.kind, o.raw = "return", None
+            o.shape_error = f"the result could not be sent back: {o.exc_msg}"
+        elif kind == "raise" and isinstance(done.get("code"), str):
+            self._classify_remote(spec, done, o)
+        elif kind == "crash":
+            o.kind = "crash"
+        else:
+            o.kind, o.exc_type, o.exc_msg = "crash", "MalformedReply", "the implementation's process sent an unknown outcome"
+        after = done.get("after")
+        if isinstance(after, list) and len(after) == len(spec.value_params):
+            for p, enc in zip(spec.value_params, after):
+                try:
+                    o.args_after[p.name] = self.conv.from_native(p.type, wire.decode(enc), p.name)
+                except ShapeError as e:
+                    o.args_after[p.name] = Unconvertible(e.describe())
+                except (EvalError, wire.WireError) as e:
+                    o.args_after[p.name] = Unconvertible(str(e))
+                if not p.mutable and not (o.args_after[p.name] == args[p.name]):
+                    o.mutated.append(p.name)
+        else:
+            for p in spec.value_params:
+                o.args_after[p.name] = args[p.name]
+        if o.kind == "return" and o.shape_error is None:
+            try:
+                o.value = self.conv.from_native(spec.ret, o.raw, "result")
+            except ShapeError as e:
+                o.shape_error = e.describe()
+            except EvalError as e:
+                o.kind = "fault"
+                o.fault = e
+        return o
+
+    def _classify_remote(self, spec, done: dict, o: Outcome):
+        code = done["code"][:200]
+        o.code = code
+        if code not in spec.declared:
+            o.kind = "undeclared"
+            return
+        o.kind = "raise"
+        raw_fields = done.get("fields") if isinstance(done.get("fields"), dict) else {}
+        fields = {}
+        for fname, ftype in self.c.variant_fields(code):
+            attr = self.conv.field_name(fname)
+            if attr not in raw_fields:
+                o.shape_error = f"raised {code} without field {attr}"
+                continue
+            try:
+                fields[fname] = self.conv.from_native(ftype, wire.decode(raw_fields[attr]), f"error.{fname}")
+            except ShapeError as se:
+                o.shape_error = se.describe()
+            except wire.WireError as we:
+                o.shape_error = f"field {attr} could not be read: {we}"
+            except EvalError as ee:
+                o.kind = "fault"
+                o.fault = ee
+                return
+        o.variant = EnumVal(self.c.variants[code], code, fields)
+
     def _classify(self, spec, e: BaseException, o: Outcome):
         try:
             code = getattr(e, "code", None)
@@ -321,6 +478,22 @@ class Runner:
                 o.kind = "undeclared"
         else:
             o.kind = "crash"
+
+
+def _trace_entries(raw: list) -> list[dict]:
+    out = []
+    for item in raw[:12]:
+        if not isinstance(item, dict) or not isinstance(item.get("line"), int):
+            continue
+        locs = item.get("locals") if isinstance(item.get("locals"), dict) else {}
+        out.append(
+            {
+                "line": item["line"],
+                "code": str(item.get("code", ""))[:200],
+                "locals": {str(k)[:80]: str(v)[:80] for k, v in list(locs.items())[:30]},
+            }
+        )
+    return out
 
 
 def _is_control(e: BaseException) -> bool:

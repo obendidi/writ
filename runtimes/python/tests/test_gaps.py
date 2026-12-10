@@ -34,7 +34,17 @@ def _recheck(report_internal, ir, root):
     """Re-run every witness from scratch: each behavior shown as an option must satisfy the full contract
     and produce that option's outcome."""
     prep = api.Prepared(ir, root, None)
-    session = Session(prep.contract, module=prep.module, impl_display=prep.display, impl_path=prep.path)
+    session = Session(prep.contract, pool=prep.pool, impl_display=prep.display, impl_path=prep.path)
+    pools = {fn.pool for item in report_internal.get("witnesses", []) for fn in item["impls"].values()}
+    try:
+        _recheck_with(session, report_internal)
+    finally:
+        prep.close()
+        for pool in pools:
+            pool.close()
+
+
+def _recheck_with(session, report_internal):
     for item in report_internal.get("witnesses", []):
         w, gap = item["witness"], item["gap"]
         shown = {o["outcome"] for o in gap["options"]}

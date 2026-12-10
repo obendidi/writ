@@ -34,7 +34,7 @@ from itertools import combinations
 from hypothesis import reject, target
 
 from . import conventions, engine, relabel
-from .mutate import Context, enumerate_mutants, load_mutant, probe_for
+from .mutate import Context, compile_mutant, enumerate_mutants, probe_for
 from .ports import ReplayResponder, ZeroResponder
 from .render import render
 from .session import CallContext, Case, GenResponder, Session
@@ -113,7 +113,7 @@ class Search:
 def run_gaps(prep, seed: int, cases: int, timeout_ms: int, only, max_per_fn: int, internal: dict | None):
     c = prep.contract
     session = Session(
-        c, module=prep.module, impl_display=prep.display, impl_path=prep.path, seed=seed, cases=cases, timeout_ms=timeout_ms
+        c, pool=prep.pool, impl_display=prep.display, impl_path=prep.path, seed=seed, cases=cases, timeout_ms=timeout_ms
     )
     unrecordable: list[dict] = []
     try:
@@ -127,9 +127,11 @@ def run_gaps(prep, seed: int, cases: int, timeout_ms: int, only, max_per_fn: int
     loaded: dict[int, object] = {}
 
     def impls_of(m) -> dict | None:
+        """The contract functions of a mutant (or probe), loaded into the subject process."""
         if m.index not in loaded:
-            mod = load_mutant(source, m, prep.module, prep.path)
-            loaded[m.index] = _impls_of(session, mod) if mod is not None else None
+            code = compile_mutant(source, m, prep.path)
+            mid = prep.pool.load(code) if code is not None else None
+            loaded[m.index] = _impls_of(session, prep.pool, mid) if mid is not None else None
         return loaded[m.index]
 
     gaps = []
@@ -229,50 +231,39 @@ def _sites(mutants) -> list[Site]:
     return sorted(sites.values(), key=lambda s: (s.line, s.key))
 
 
-def _impls_of(session: Session, mod) -> dict:
+def _impls_of(session: Session, pool, mid: int) -> dict:
     out = {}
     for name in session.c.fns:
-        f = getattr(mod, session.c.impl_name(name), None)
-        if callable(f):
+        f = pool.function(mid, session.c.impl_name(name))
+        if f is not None:
             out[name] = f
     return out
 
 
 def _covered_lines(session: Session, spec, impl, path: str) -> set[int]:
+    """Lines of the bound file the function executes on generated cases and examples."""
     lines: set[int] = set()
-    code_file = path
-
-    def tracer(frame, event, arg):
-        if frame.f_code.co_filename != code_file:
-            return None
-        lines.add(frame.f_lineno)
-
-        def local(frame, event, arg):
-            if event == "line":
-                lines.add(frame.f_lineno)
-            return local
-
-        return local
+    runner = session.runner
+    runner.coverage, runner.coverage_file = lines, path
 
     def body(data):
         args, ps = session.draw_inputs(spec, data)
         if not session.requires_hold(spec, args, ps):
             reject()
-        session.runner.run(spec, impl, args, ps, GenResponder(session.builder, data), tracer)
+        runner.run(spec, impl, args, ps, GenResponder(session.builder, data))
 
     try:
-        engine.run(body, min(session.cases, COVERAGE_CASES), session.seed, shrink=False)
-    except engine.Unsatisfied:
-        pass
-    session.runner.default_tracer = tracer
-    try:
+        try:
+            engine.run(body, min(session.cases, COVERAGE_CASES), session.seed, shrink=False)
+        except engine.Unsatisfied:
+            pass
         for cl in spec.examples:
             try:
                 cl.eval({"@ctx": CallContext(session, "example")})
             except Exception:  # noqa: BLE001 - examples only feed coverage here
                 pass
     finally:
-        session.runner.default_tracer = None
+        runner.coverage, runner.coverage_file = None, None
     return lines
 
 
@@ -368,9 +359,8 @@ def _pair(search: Search, pair, args, ps, responder):
     """Run the current implementation (as its probe) and both behaviors of `pair` on one input.
     Returns (differ, probe score, calls-only difference, recorded returns) or None when the current
     implementation itself violates the contract there."""
-    conventions.probe_reset()
     o0, ok0 = _run(search, CURRENT, args, ps, responder, probe=True)
-    exercised = conventions.probe_score() if search.probe is not None else 0
+    exercised = o0.probe if search.probe is not None else 0
     if not ok0:
         return None
     rec = _recorded(o0)

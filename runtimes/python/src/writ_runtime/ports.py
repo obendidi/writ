@@ -92,6 +92,8 @@ class PortRuntime:
         self.undeclared_calls = 0
         self.sink_calls = 0
         self.methods = {}
+        self.impl_methods: dict[str, str] = {}  # implementation-side method name -> kind
+        self.impl_to_contract: dict[str, str] = {}
         for m in self.decl.get("methods", []):
             name = m["name"]["name"]
             params = [contract.param(p) for p in m.get("params", [])]
@@ -101,6 +103,9 @@ class PortRuntime:
             self.methods[name] = (kind, params, ret, body)
             self.method_calls[name] = []
             self.method_returns[name] = []
+            impl = camel(name) if conv.camel else name
+            self.impl_methods[impl] = kind
+            self.impl_to_contract[impl] = name
 
     # ---- contract-side views -----------------------------------------------------------------
 
@@ -151,6 +156,16 @@ class PortRuntime:
 
         method.__name__ = name
         return method
+
+    def impl_method_kinds(self) -> dict[str, str]:
+        return dict(self.impl_methods)
+
+    def handle(self, impl_method: str, args: list, kwargs: dict):
+        """A port call the subject process forwarded: record it and return the fake's native answer.
+        Raises `PortMisuse` or `ContractFault` as an in-process call would."""
+        name = self.impl_to_contract[impl_method]
+        kind, params, ret, body = self.methods[name]
+        return self._call(name, kind, params, ret, body, tuple(args), dict(kwargs))
 
     def _bind(self, name, params, args, kwargs) -> list:
         if len(args) > len(params):

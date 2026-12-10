@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import platform
 
 import hypothesis
@@ -9,7 +10,8 @@ import hypothesis
 from . import __version__
 from .contract import Contract
 from .errors import RuntimeProblem
-from .loader import display_path, load_impl, resolve_impl_path
+from .loader import display_path, resolve_impl_path
+from .subjects import ImportFailed, SubjectError, SubjectPool
 
 
 def runtime_info() -> dict:
@@ -36,11 +38,12 @@ def _base_report(command: str, ir: dict, seed: int) -> dict:
 
 
 class Prepared:
-    """A contract plus its loaded implementation (or the problem that prevented loading it)."""
+    """A contract plus a subject process that imported its implementation (or the problem that prevented
+    it). The implementation never runs in this process; call `close()` when done."""
 
     def __init__(self, ir: dict, root: str, impl: str | None, require_impl: bool = True):
         self.contract = Contract(ir, root)
-        self.module = None
+        self.pool: SubjectPool | None = None
         self.path = None
         self.display = None
         self.problem: RuntimeProblem | None = None
@@ -52,10 +55,24 @@ class Prepared:
             return
         self.path = resolve_impl_path(self.contract.root, path)
         self.display = display_path(self.contract.root, self.path)
+        if not os.path.isfile(self.path):
+            self.problem = RuntimeProblem("E_IMPORT", f"implementation file not found: {path}")
+            return
+        pool = SubjectPool(self.contract.root, self.path)
         try:
-            self.module = load_impl(self.contract.root, path).module
-        except RuntimeProblem as p:
-            self.problem = p
+            pool.start()
+        except ImportFailed as e:
+            self.problem = RuntimeProblem("E_IMPORT", f"importing {self.display} failed: {e.message}", e.detail)
+            return
+        except SubjectError as e:
+            self.problem = RuntimeProblem("E_IMPORT", f"importing {self.display} failed: {e.message}")
+            return
+        self.pool = pool
+
+    def close(self):
+        if self.pool is not None:
+            self.pool.close()
+            self.pool = None
 
 
 def _selected(names: list[str], only: list[str] | None) -> list[str]:
@@ -107,12 +124,15 @@ def verify(
             )
         return report
     session = Session(
-        c, module=prep.module, impl_display=prep.display, impl_path=prep.path, seed=seed, cases=cases, timeout_ms=timeout_ms
+        c, pool=prep.pool, impl_display=prep.display, impl_path=prep.path, seed=seed, cases=cases, timeout_ms=timeout_ms
     )
-    for name in fns:
-        report["functions"].append(session.verify_fn(name))
-    for name in laws:
-        report["laws"].append(session.verify_law(name))
+    try:
+        for name in fns:
+            report["functions"].append(session.verify_fn(name))
+        for name in laws:
+            report["laws"].append(session.verify_law(name))
+    finally:
+        prep.close()
     _add_introspection_warnings(report, c, prep.path, prep.display)
     report["errors"] = session.errors
     return report
@@ -182,9 +202,12 @@ def gaps(
         report["gaps"] = []
         report["unrecordable"] = []
         return report
-    result, errors, unrecordable = run_gaps(
-        prep, seed=seed, cases=cases, timeout_ms=timeout_ms, only=only, max_per_fn=max_per_fn, internal=_internal
-    )
+    try:
+        result, errors, unrecordable = run_gaps(
+            prep, seed=seed, cases=cases, timeout_ms=timeout_ms, only=only, max_per_fn=max_per_fn, internal=_internal
+        )
+    finally:
+        prep.close()
     report["gaps"] = result
     report["unrecordable"] = unrecordable
     report["errors"] = errors

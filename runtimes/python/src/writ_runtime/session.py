@@ -13,7 +13,7 @@ from .ports import ReplayResponder, Responder, ScriptResponder, ZeroResponder, i
 from .render import render
 from .runner import Outcome, Runner, Unconvertible
 from .strategies import StrategyBuilder, collect_hints
-from .trace import Tracer
+from .subjects import SubjectError, SubjectFn
 from .types import zero_value
 from .values import PortSetup
 
@@ -36,6 +36,9 @@ CODE_ORDER = [
     "V_TIMEOUT",
 ]
 NO_SHRINK = {"V_TIMEOUT", "V_NONDETERMINISTIC", "V_REQUIRES_UNSATISFIABLE"}
+# Generated cases replayed (at most this many, evenly spread), in reverse order, in a fresh subject process
+# after the run.
+REPLAY_CASES = 1000
 RESTRICTIVE = 0.05
 HAPPY_TRIES = 20
 
@@ -170,7 +173,7 @@ class CallContext(EvalContext):
 
 
 class Session:
-    def __init__(self, contract, module=None, impl_display: str | None = None, impl_path: str | None = None,
+    def __init__(self, contract, pool=None, impl_display: str | None = None, impl_path: str | None = None,
                  seed: int = 0, cases: int = 200, timeout_ms: int = 1000, impls: dict | None = None):
         self.c = contract
         self.conv = Converter(contract)
@@ -178,7 +181,7 @@ class Session:
         self.seed = seed
         self.cases = cases
         self.timeout_ms = timeout_ms
-        self.module = module
+        self.pool = pool
         self.impls = impls or {}
         self.impl_display = impl_display
         self.impl_path = impl_path
@@ -199,10 +202,9 @@ class Session:
     def impl_for(self, name: str):
         if name in self.impls:
             return self.impls[name]
-        if self.module is None:
+        if self.pool is None:
             return None
-        f = getattr(self.module, self.c.impl_name(name), None)
-        return f if callable(f) else None
+        return self.pool.function(0, self.c.impl_name(name))
 
     def impl_label(self, name: str) -> str:
         return f"{self.impl_display}:{self.c.impl_name(name)}" if self.impl_display else self.c.impl_name(name)
@@ -478,6 +480,7 @@ class Session:
     # ---- one case ----------------------------------------------------------------------------
 
     def run_case(self, spec, impl, args, port_states, responder, rerun=True, tracer=None):
+        """Run and check one case. `rerun` repeats it with the same port responses in the same process."""
         o = self.runner.run(spec, impl, args, port_states, responder, tracer)
         case = Case(spec, args, port_states, o)
         vs = self.check(case)
@@ -497,6 +500,36 @@ class Session:
                     )
                 )
         return o, vs
+
+    def fresh_replay(self, spec, impl, cases: list) -> Violation | None:
+        """Replay recorded cases, in reverse order, in a new subject process. Any different outcome means
+        the result depends on what the implementation saw earlier (state a memo or a counter kept), which
+        repeating one case in the same process cannot reveal."""
+        if not cases or not isinstance(impl, SubjectFn):
+            return None
+        try:
+            subject = impl.pool.fresh_subject()
+        except SubjectError:
+            return None
+        try:
+            for args, ps, recorded, signature, behavior, case in reversed(cases):
+                o = self.runner.run(spec, impl, args, ps, ReplayResponder(recorded, ZeroResponder()), fresh=subject)
+                if o.kind == "timeout":
+                    continue
+                if o.signature() != signature:
+                    return Violation(
+                        "V_NONDETERMINISTIC",
+                        None,
+                        "a fresh process running the same cases in another order gave a different result, so the "
+                        "result depends on earlier calls",
+                        {"left": behavior, "right": _behavior(o)},
+                        case,
+                    )
+                if not subject.alive():
+                    return None
+        finally:
+            subject.close()
+        return None
 
     def example_inputs(self, spec) -> set:
         """Rendered argument tuples of this function's own examples (cases on them prove nothing new)."""
@@ -727,6 +760,7 @@ class Session:
         firsts: dict[str, Violation] = {}
 
         examples = self.example_inputs(spec)
+        replay: list = []
 
         def body(data):
             args, ps = self.draw_inputs(spec, data)
@@ -738,6 +772,11 @@ class Session:
             key = render(tuple(args[p.name] for p in spec.value_params))
             if o.kind == "return" and o.shape_error is None and key not in examples:
                 stats["returned"] += 1
+            if o.kind in ("return", "raise") and not o.ambient and not vs:
+                recorded = {}
+                for port in o.ports.values():
+                    recorded.update(port.recorded_returns())
+                replay.append((args, ps, recorded, o.signature(), _behavior(o), Case(spec, args, ps, o)))
             for v in vs:
                 firsts.setdefault(v.code, v)
 
@@ -745,6 +784,11 @@ class Session:
             engine.run(body, self.cases, self.seed, shrink=False)
         except engine.Unsatisfied:
             pass
+        if "V_NONDETERMINISTIC" not in firsts and replay:
+            step = max(1, len(replay) // REPLAY_CASES)
+            v = self.fresh_replay(spec, impl, replay[::step][:REPLAY_CASES])
+            if v is not None:
+                firsts["V_NONDETERMINISTIC"] = v
         if stats["accepted"] == 0 and spec.requires:
             firsts["V_REQUIRES_UNSATISFIABLE"] = Violation(
                 "V_REQUIRES_UNSATISFIABLE",
@@ -760,7 +804,8 @@ class Session:
             args, ps = self.draw_inputs(spec, data)
             if not self.requires_hold(spec, args, ps):
                 reject()
-            _o, vs = self.run_case(spec, impl, args, ps, GenResponder(self.builder, data))
+            # Codes that get shrunk never include V_NONDETERMINISTIC, so the repeat run is skipped.
+            _o, vs = self.run_case(spec, impl, args, ps, GenResponder(self.builder, data), rerun=False)
             for v in vs:
                 if v.code == code:
                     raise engine.Found(v)
@@ -856,20 +901,19 @@ class Session:
         return best["v"]
 
     def attach_trace(self, v: Violation, impl):
+        """Re-run the shrunk call in the subject under a line tracer for the execution slice."""
         case = v.case
         if case is None or case.outcome is None or not case.args and case.spec.value_params:
             return
-        if not self.impl_path or v.code in ("V_TIMEOUT",):
+        if not isinstance(impl, SubjectFn) or v.code in ("V_TIMEOUT", "V_NONDETERMINISTIC"):
             return
         recorded = {}
         for port in case.outcome.ports.values():
             recorded.update(port.recorded_returns())
-        tracer = Tracer(self.impl_path, self.impl_display or self.impl_path)
-        try:
-            self.runner.run(case.spec, impl, case.args, case.port_states, ReplayResponder(recorded, ZeroResponder()), tracer)
-        except Exception:  # noqa: BLE001 - a trace is best effort
-            return
-        v.trace = tracer.result()
+        o = self.runner.run(
+            case.spec, impl, case.args, case.port_states, ReplayResponder(recorded, ZeroResponder()), trace=True
+        )
+        v.trace = [{"file": self.impl_display or self.impl_path, **entry} for entry in o.trace]
 
     # ---- laws --------------------------------------------------------------------------------
 

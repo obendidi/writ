@@ -2,8 +2,8 @@
 
 The Python runtime of Writ: the deterministic referee that checks a Python implementation against a
 sealed contract with generated inputs. The `writ` CLI starts it as a subprocess; `writ compile` emits
-pytest files that call it in-process. Semantics are in `docs/reference.md`, the interface in
-`docs/runtime-protocol.md`.
+pytest files that call its API. Either way the implementation itself runs in a separate subject process
+(below). Semantics are in `docs/reference.md`, the interface in `docs/runtime-protocol.md`.
 
 ## Running it
 
@@ -19,7 +19,7 @@ The interpreter needs Python 3.11+ and `hypothesis==6.170.27` (the only dependen
 exactly one line, `{"nonce": ..., "report": ...}`, to `--result-fd` and exits 0; any other exit code is a
 runtime error. It re-executes itself with `PYTHONHASHSEED=0` when needed.
 
-In-process (what `writ compile` uses):
+From Python (what `writ compile` uses; the implementation still runs in a subject process):
 
 ```python
 from writ_runtime import api
@@ -27,6 +27,39 @@ report = api.verify(ir, root, impl=None, seed=0, cases=200, timeout_ms=1000, onl
 report = api.lint(ir, root, seed=0, cases=200)
 report = api.gaps(ir, root, seed=0, cases=200, max_per_fn=3)
 ```
+
+## The referee and the subject
+
+The process the CLI starts is the **referee**: it holds the contract, Hypothesis, the generated inputs, the
+port fakes and their call logs, the snapshots of arguments, and the report. The implementation never runs
+in it. The referee starts a **subject** process (`subject.py`, run as `python -s -P -` with its source on
+stdin, the same interpreter, `PYTHONHASHSEED=0`, no `PYTHONPATH`, and no `WRIT*`/`HYPOTHESIS*` variables)
+that imports the bound file and runs one call at a time over two private pipes (4-byte length + JSON).
+
+- The subject never has the runtime package or Hypothesis loaded, and never sees the nonce or the result
+  descriptor. Patching `json.dumps` or the fakes' call logs in the subject changes nothing the referee
+  writes (adversarial cases 01, 02); `"writ_runtime" in sys.modules` is false there (case 04).
+- Port arguments are proxies: each method call is sent to the referee, which records it in its own fake and
+  answers sources and models; sink calls are sent without waiting for an answer.
+- Results, raised errors and their fields, and the arguments after the call come back in a tagged encoding
+  (`encode`/`decode` in `subject.py`, with size and depth limits) and are decoded against the contract's
+  types as before. A subject that exits, sends something malformed or oversized, or stays silent past the
+  per-call deadline is killed and restarted; the call is `V_CRASH` or `V_TIMEOUT`, never a pass. The
+  deadline does not count time the referee spends answering port calls.
+- After the generated cases, every case that returned or raised a declared error is replayed in a new
+  subject process, in reverse order, with the same port responses. A different outcome is
+  `V_NONDETERMINISTIC`: the answer depends on earlier calls, which repeating one case in the same process
+  cannot reveal when a memo makes repeated calls agree (case 06).
+- Some facts are only observable inside the subject: whether it mutated an argument it holds, and which
+  clocks, files, or randomness it touched. The subject reports them and the referee checks what it gets,
+  so `V_INPUT_MUTATED` and `V_AMBIENT` catch honest mistakes, but **an implementation that wants to hide an
+  input mutation or an ambient access can do so**: it controls what its process sends back. The same goes
+  for anything else measured inside the subject (stdout, the execution slice). Containment is the OS
+  sandbox (`docs/trust.md`).
+
+Per-call overhead is one round trip on the pipes plus one per source or model port call (sink calls are
+sent without waiting). Verifying ledger at 200 cases takes 1.1-1.4 s (measured, Apple M4 Pro), of which
+the fresh-process replay is about 0.1 s.
 
 ## How a function is verified
 
@@ -40,14 +73,13 @@ report = api.gaps(ir, root, seed=0, cases=200, max_per_fn=3)
    arguments, each case either draws freely, targets "no condition holds", or targets one condition,
    retrying a bounded number of times and preferring non-empty collections. This is what lets 200 cases
    reach both the `ensures` path and every error path of `ledger`.
-3. **The call** (`runner.py`, `ports.py`). Arguments are converted to native values (reference §3).
-   Ports get recording fakes: sinks record, sources draw from Hypothesis (respecting `prev`), models
-   run the contract's bodies. Calls run under a per-call timeout (`SIGALRM`, re-raised every 50 ms so
-   `except BaseException` cannot swallow it), with stdout and stderr captured and ambient guards armed.
-   Async implementations run on a private event loop.
+3. **The call** (`runner.py`, `ports.py`, `subjects.py`). Arguments are converted to native values
+   (reference §3) and sent to the subject. Ports get recording fakes in the referee: sinks record, sources
+   draw from Hypothesis (respecting `prev`), models run the contract's bodies. The subject captures stdout
+   and stderr, arms the ambient guards, and runs async implementations on a private event loop.
 4. **Checks** (`session.py`). Every check of reference §5.2 plus `requires`, `raises` (`when` evaluated
    after the call), `ensures`, `on raise`, examples, and laws. Determinism is checked by re-running the
-   case with the recorded port responses.
+   case with the recorded port responses in the same subject, and by the fresh-process replay above.
    Each function entry reports `returned`: the generated cases that returned normally on an input other
    than an example's own (an implementation that memorizes the examples returns on those and raises
    elsewhere). When it is 0 for a function with `ensures`, the entry warns `W_NO_RETURN`; the CLI fails
@@ -67,12 +99,12 @@ violation.
 
 ## Ambient effects (`ambient.py`)
 
-While implementation code runs: files, sockets, subprocesses, `input()`, and environment writes are
+In the subject, while implementation code runs: files, sockets, subprocesses, `input()`, and environment writes are
 blocked through an audit hook (imports stay allowed, including lazy imports inside functions); `time`,
 `datetime.now/utcnow/today`, module-level `random`, unseeded `random.Random()`, `os.urandom`, and
 `os.environ` reads are stubbed with deterministic values. Any of these is `V_AMBIENT`. Writes, dups,
-and closes of the private result descriptor fail. These are tripwires inside the process, not
-containment; see `docs/trust.md`.
+and closes of the subject's pipe descriptors (and, in the referee, of the result descriptor) fail. These
+are tripwires inside the subject, not containment; see `docs/trust.md`.
 
 ## lint and gaps
 
