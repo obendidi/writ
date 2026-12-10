@@ -311,9 +311,9 @@ impl Renderer<'_> {
                 (None, None) => "records every call and returns nothing".to_string(),
                 (Some(r), None) => format!("returns a generated value, {}", self.english(r)),
                 (ret, Some(_)) => format!(
-                    "updates the port's state{}",
+                    "is modeled: the referee runs the contract's own body over the port's state{}",
                     ret.as_ref()
-                        .map(|r| format!(" and returns {}", self.english(r)))
+                        .map(|r| format!(", returning {}", self.english(r)))
                         .unwrap_or_default()
                 ),
             };

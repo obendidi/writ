@@ -587,6 +587,16 @@ impl Launcher {
         } else {
             SandboxMode::IfAvailable
         };
+        if mode == SandboxMode::Required && !Platform::current().tool().is_some_and(tool_on_path) {
+            return Err(RunFailure::new(
+                "E_SANDBOX_REQUIRED",
+                match Platform::current().tool() {
+                    Some(tool) => format!("a sandbox is required but `{tool}` was not found on PATH"),
+                    None => "a sandbox is required but this platform has none".to_string(),
+                },
+            )
+            .with_fix("install bubblewrap (Linux) or run on macOS; CI must not run implementations unsandboxed"));
+        }
         let root = fs::canonicalize(&config.root).unwrap_or_else(|_| config.root.clone());
         let scratch = Scratch::new().map_err(|e| {
             RunFailure::new(
