@@ -9,7 +9,7 @@ from . import engine
 from .contract import Contract
 from .evaluator import NO_CALLS, names_in
 from .render import render
-from .session import FAILED, Session
+from .session import Session
 from .types import same_structure, zero_value
 
 LINT_CASES = 100
@@ -40,11 +40,20 @@ def run_lint(c: Contract, seed: int, cases: int, timeout_ms: int, only: list[str
                     "message": f"only {rate * 100:.0f}% of generated inputs satisfy `requires`",
                 }
             )
+        passing = []
         for label, impl in _trivial_impls(session, spec):
-            if _accepted(session, spec, impl):
-                result["weak"].append(
-                    {"fn": name, "impl": label, "message": f"a function that {label} satisfies this contract"}
-                )
+            impl.reached = 0
+            # A program that only ever answered from the example table is a correct lookup table (the
+            # examples cover every generated input), not evidence that the contract is weak.
+            if _accepted(session, spec, impl) and impl.reached:
+                passing.append(label)
+        if passing:
+            # One entry per function, so counting `weak` counts functions; the other trivial programs
+            # that also pass are listed with it.
+            message = f"a function that {passing[0]} satisfies this contract"
+            if len(passing) > 1:
+                message += f" ({len(passing) - 1} other trivial implementation(s) also do)"
+            result["weak"].append({"fn": name, "impl": passing[0], "message": message, "also": passing[1:]})
     return result, session.errors
 
 
@@ -103,75 +112,50 @@ def _accepted(session: Session, spec, impl) -> bool:
 
 
 def _trivial_impls(session: Session, spec):
-    """(label, callable) pairs: always raise each declared variant; return each argument whose type
-    matches the result; the zero value; each `==` example's constant; none.
-
-    The non-raising ones answer example inputs from a lookup table and raise exactly where a
-    `raises ... when` condition requires it, so a contract is called weak when its `ensures` (not its
-    examples or error conditions) fail to pin the result down."""
-    c = session.c
+    """(label, callable) pairs for programs with no logic of their own: always raise each declared
+    variant; and, answering the examples from a lookup table, otherwise return each argument whose type
+    matches the result, the zero value, each `==` example's constant, none, or raise each variant that
+    has no `when`. They never evaluate the contract (not even its `raises ... when` conditions), so a
+    contract whose examples and conditions pin the behavior down is not called weak."""
     conv = session.conv
-    whens = [cl for cl in spec.raises if cl.fn is not None and not (names_in(cl.ir) & set(c.fns))]
     table = _example_table(session, spec)
-    notes = []
-    if table:
-        notes.append("memorizes the examples")
-    if whens:
-        notes.append("raises only where `raises:` requires it")
-    if len(notes) == 2:
-        prefix = f"{notes[0]}, {notes[1]}, and otherwise "
-    elif notes:
-        prefix = f"{notes[0]} and otherwise "
-    else:
-        prefix = ""
+    prefix = "memorizes the examples and otherwise " if table else ""
 
-    def guarded(produce):
+    def memorized(produce):
         def impl(*native):
             env = {}
             for p, x in zip(spec.params, native):
-                if p.is_port:
-                    continue
-                env[p.name] = conv.from_native(p.type, x, p.name)
+                if not p.is_port:
+                    env[p.name] = conv.from_native(p.type, x, p.name)
             key = render(tuple(env[p.name] for p in spec.value_params))
             if key in table:
                 kind, value = table[key]
                 if kind == "raise":
                     raise _error(session, value)
                 return conv.to_native(spec.ret, value)
-            if whens:
-                full = _pre_env_with_ports(session, spec, env)
-                for cl in whens:
-                    r = session.eval_clause(cl, full)
-                    if r is not FAILED and r:
-                        raise _error(session, cl.variant)
+            impl.reached += 1
             return produce(env, native)
 
+        impl.reached = 0
         return impl
 
     out = []
     for variant in spec.declared:
 
         def always(*native, variant=variant):
+            always.reached += 1
             raise _error(session, variant)
 
+        always.reached = 0
         out.append((f"always raises {variant}", always))
     ret = spec.ret
-    for p in spec.params:
-        if p.is_port or not same_structure(p.type, ret):
-            continue
-
-        def produce(env, native, p=p):
-            return conv.to_native(p.type, env[p.name])
-
-        out.append((f"{prefix}returns its argument `{p.name}` unchanged", guarded(produce)))
     seen = set()
     zero = zero_value(ret)
-    constants = [(f"{prefix}returns the zero value {render(zero)}", zero)]
+    constants = [(f"{prefix}returns none", None), (f"{prefix}returns the zero value {render(zero)}", zero)]
     for ex in spec.examples:
         v = _example_constant(session, spec, ex)
         if v is not _NONE:
             constants.append((f"{prefix}returns the constant {render(v)} from an example", v))
-    constants.append((f"{prefix}returns none", None))
     for label, value in constants:
         key = render(value)
         if key in seen:
@@ -181,7 +165,24 @@ def _trivial_impls(session: Session, spec):
         def produce(env, native, value=value):
             return None if value is None else conv.to_native(ret, value)
 
-        out.append((label, guarded(produce)))
+        out.append((label, memorized(produce)))
+    for p in spec.params:
+        if p.is_port or not same_structure(p.type, ret):
+            continue
+
+        def produce(env, native, p=p):
+            return conv.to_native(p.type, env[p.name])
+
+        out.append((f"{prefix}returns its argument `{p.name}` unchanged", memorized(produce)))
+    if table:
+        for cl in spec.raises:
+            if cl.fn is not None:
+                continue
+
+            def produce(env, native, variant=cl.variant):
+                raise _error(session, variant)
+
+            out.append((f"{prefix}raises {cl.variant}", memorized(produce)))
     return out
 
 
@@ -222,13 +223,6 @@ def _example_table(session: Session, spec) -> dict:
 
 def _is_call_to(e: dict, name: str) -> bool:
     return e["e"] == "call" and e["func"]["e"] == "name" and e["func"]["name"] == name
-
-
-def _pre_env_with_ports(session, spec, env):
-    from .ports import initial_state
-
-    ps = {p.name: initial_state(session.c, p.port, None, None) for p in spec.port_params}
-    return session.pre_env(spec, env, ps)
 
 
 _NONE = object()

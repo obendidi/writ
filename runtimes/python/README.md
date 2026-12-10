@@ -119,10 +119,12 @@ are tripwires inside the subject, not containment; see `docs/trust.md`.
 ## lint and gaps
 
 `lint` measures `requires` acceptance (`W_REQUIRES_RESTRICTIVE` below 5%) and runs trivial
-implementations against the contract: always raise each declared variant; return each argument of the
-result type; the zero value; each `==` example's constant; none. The non-raising ones answer example
-inputs from a lookup table and raise exactly where a `raises ... when` condition requires it, so a
-contract is reported weak when its `ensures`, not just its examples, fails to pin the result down.
+implementations against the contract: programs with no logic of their own. They always raise one
+declared variant, or answer the examples from a lookup table and otherwise return an argument of the
+result type, the zero value, an `==` example's constant, or none, or raise a variant that has no `when`.
+They never evaluate the contract, not even its `raises ... when` conditions, so a state machine or a
+validator whose examples and conditions pin every outcome is not called weak. `weak` has one entry per
+function (the first trivial program that passes; `also` lists the others).
 
 `gaps` mutates the bound module with `ast` and asks about the behavior the contract leaves open
 (`gaps.py`, `mutate.py`, `conventions.py`).
