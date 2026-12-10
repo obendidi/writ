@@ -223,3 +223,9 @@ fn duplicate_clause_blocks_are_merged_with_their_comments() {
     );
     assert_eq!(fmt(&out), out);
 }
+
+#[test]
+fn upper_snake_variants_round_trip() {
+    let src = "writ m\n\nenum CouponError:\n    UNKNOWN_COUPON\n    LIMIT_2(left: int)\n    AlreadyUsed\n";
+    assert_eq!(fmt(src), src);
+}

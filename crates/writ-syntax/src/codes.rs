@@ -128,7 +128,7 @@ pub const CODES: &[CodeDoc] = &[
     doc(
         "E_NAME_CASE",
         "A name does not follow the naming convention.",
-        "Types, enums, ports, and variants are UpperCamelCase; modules, functions, defs, laws, fields, parameters, state variables, binders, and locals are snake_case. The fix gives the converted name.",
+        "Types, enums, and ports are UpperCamelCase; variants are UpperCamelCase or UPPER_SNAKE_CASE (so existing error codes like `UNKNOWN_COUPON` keep their spelling); modules, functions, defs, laws, fields, parameters, state variables, binders, and locals are snake_case. The fix gives the converted name.",
     ),
     doc(
         "E_UNKNOWN_NAME",

@@ -6,7 +6,8 @@ use std::path::Path;
 use writ_syntax::ast::*;
 use writ_syntax::diag::{Diagnostic, nearest};
 use writ_syntax::names::{
-    BUILTIN_TYPES, is_builtin, is_snake, is_upper_camel, to_snake, to_upper_camel,
+    BUILTIN_TYPES, is_builtin, is_snake, is_upper_camel, is_variant_case, to_snake, to_upper_camel,
+    to_upper_snake,
 };
 use writ_syntax::pos::SourceMap;
 use writ_syntax::walk;
@@ -219,6 +220,26 @@ impl<'a> Mc<'a> {
         }
     }
 
+    fn variant_case(&mut self, id: &Ident) {
+        if !is_variant_case(&id.name) {
+            let want = if id.name.contains('_') {
+                to_upper_snake(&id.name)
+            } else {
+                to_upper_camel(&id.name)
+            };
+            let d = self
+                .err(
+                    "E_NAME_CASE",
+                    id.span,
+                    "variant names are UpperCamelCase or UPPER_SNAKE_CASE",
+                )
+                .with_expected(format!("`{want}`"))
+                .with_found(format!("`{}`", id.name))
+                .with_fix(format!("rename `{}` to `{want}`", id.name));
+            self.emit(d);
+        }
+    }
+
     fn snake(&mut self, id: &Ident, what: &str) {
         if !is_snake(&id.name) {
             let want = to_snake(&id.name);
@@ -306,7 +327,7 @@ impl<'a> Mc<'a> {
                 Item::Enum(e) => {
                     self.upper(&e.name, "enum");
                     for v in &e.variants {
-                        self.upper(&v.name, "variant");
+                        self.variant_case(&v.name);
                         for f in &v.fields {
                             self.snake(&f.name, "field");
                         }

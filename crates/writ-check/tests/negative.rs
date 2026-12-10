@@ -1088,3 +1088,77 @@ fn several_errors_in_one_run() {
         "{diags:#?}"
     );
 }
+
+// ---- variant spelling ---------------------------------------------------------------------
+
+#[test]
+fn variants_accept_upper_camel_and_upper_snake() {
+    let diags = check(&[(
+        "m",
+        &[
+            "writ m",
+            "",
+            "enum CouponError:",
+            "    UNKNOWN_COUPON",
+            "    EXPIRED",
+            "    LIMIT_2(left: int)",
+            "    AlreadyUsed",
+            "",
+            "fn redeem(code: str) -> int:",
+            "    raises:",
+            "        UNKNOWN_COUPON when code == \"\"",
+            "        LIMIT_2",
+            "        AlreadyUsed",
+            "    on raise:",
+            "        error is LIMIT_2 implies error.left >= 0",
+            "    examples:",
+            "        redeem(\"\") raises UNKNOWN_COUPON",
+        ],
+    )]);
+    assert!(diags.is_empty(), "{diags:#?}");
+}
+
+#[test]
+fn lower_snake_variant_is_rejected_with_upper_snake_fix() {
+    let diags = check(&[("m", &["writ m", "", "enum E:", "    unknown_coupon"])]);
+    expect_in(
+        "E_NAME_CASE",
+        4,
+        "m.writ",
+        &diags,
+        &["enum E:", "    unknown_coupon"],
+    );
+    assert_eq!(
+        diags[0].fix.as_deref(),
+        Some("rename `unknown_coupon` to `UNKNOWN_COUPON`")
+    );
+}
+
+#[test]
+fn mixed_case_variants_are_rejected() {
+    expect(
+        "E_NAME_CASE",
+        4,
+        &["writ m", "", "enum E:", "    Unknown_Coupon"],
+    );
+    expect(
+        "E_NAME_CASE",
+        4,
+        &["writ m", "", "enum E:", "    UNKNOWN__COUPON"],
+    );
+    expect("E_NAME_CASE", 4, &["writ m", "", "enum E:", "    draft"]);
+}
+
+#[test]
+fn upper_snake_is_only_for_variants() {
+    expect(
+        "E_NAME_CASE",
+        3,
+        &["writ m", "", "type UNKNOWN_THING = int"],
+    );
+    expect(
+        "E_NAME_CASE",
+        3,
+        &["writ m", "", "enum ERROR_CODES:", "    A"],
+    );
+}

@@ -102,6 +102,23 @@ pub fn is_upper_camel(w: &str) -> bool {
     !b.is_empty() && b[0].is_ascii_uppercase() && b.iter().all(|c| c.is_ascii_alphanumeric())
 }
 
+/// `UPPER_SNAKE_CASE`: an uppercase letter, then uppercase letters, digits, and single underscores.
+pub fn is_upper_snake(w: &str) -> bool {
+    let b = w.as_bytes();
+    !b.is_empty()
+        && b[0].is_ascii_uppercase()
+        && b.iter()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == b'_')
+        && !w.contains("__")
+        && !w.ends_with('_')
+}
+
+/// Variant names: `UpperCamelCase` or `UPPER_SNAKE_CASE` (existing error codes such as
+/// `UNKNOWN_COUPON` keep their spelling).
+pub fn is_variant_case(w: &str) -> bool {
+    is_upper_camel(w) || is_upper_snake(w)
+}
+
 /// Split a name into lowercase words at underscores and case changes.
 fn words(w: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -152,6 +169,15 @@ pub fn to_upper_camel(w: &str) -> String {
         .collect();
     if s.is_empty() || !s.as_bytes()[0].is_ascii_uppercase() {
         format!("X{s}")
+    } else {
+        s
+    }
+}
+
+pub fn to_upper_snake(w: &str) -> String {
+    let s = words(w).join("_").to_ascii_uppercase();
+    if s.is_empty() || !s.as_bytes()[0].is_ascii_uppercase() {
+        format!("X_{s}")
     } else {
         s
     }
