@@ -298,8 +298,9 @@ Special names: `result` (in `ensures`), `error` (in `on raise`), `it` (in `where
 method's return refinement), `old(x)` (pre-call value of a `mut` parameter or a model port's state).
 
 Optional values are narrowed by a preceding test in the same expression: after `x != none` on the
-left of `and` or `implies`, or in the condition of
-`a if x != none else b`, `x` has its non-optional type on the right.
+left of `and` or `implies`, after `x == none` on the left of `or`, and in the condition of
+`a if x != none else b`, `x` has its non-optional type on the right (`x` may be a name, field, index,
+or call such as `m.get(k)`).
 
 Evaluating a contract expression can fail, for example `m[k]` with a missing key or division by zero.
 That is a contract bug (`E_EVAL`), reported against the contract line, never blamed on the implementation.
