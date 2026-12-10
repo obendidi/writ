@@ -495,3 +495,25 @@ def test_imported_declarations_use_their_own_file(project):
     (e,) = r["errors"]
     assert (e["file"], e["line"], e["detail"]) == ("contracts/money.writ", 6, "return 100 // x")
     assert e["message"].startswith("contracts/money.writ:6 failed to evaluate: ZeroDivisionError")
+
+
+def test_counterexample_strings_are_relabeled(project):
+    p = project(
+        """
+        type Name = str where 1 <= len(it) <= 6
+        fn total(m: map[Name, int], k: Name) -> int where it >= 0
+        """,
+        "def total(m, k):\n    return m.get(k, 0)\n",
+    )
+    (v,) = only_fn(verify(p, cases=100))["violations"]
+    assert v["code"] == "V_SHAPE"
+    import re
+
+    strings = re.findall(r'"([^"]*)"', v["call"])
+    assert strings and all(s in "abcdefgh" and len(s) == 1 for s in strings), v["call"]
+
+
+def test_maps_render_with_sorted_keys():
+    from writ_runtime.render import render
+
+    assert render({"b": 1, "a": 2}) == '{"a": 2, "b": 1}'

@@ -5,7 +5,7 @@ from __future__ import annotations
 from hypothesis import reject
 from hypothesis import strategies as st
 
-from . import engine
+from . import engine, relabel
 from .convert import Converter
 from .errors import EvalError, ImplSignal, RuntimeProblem
 from .evaluator import CMP_SYMBOLS, EvalContext, NO_CALLS, names_in, unparse
@@ -191,6 +191,7 @@ class Session:
         self._param_strats: dict = {}
         self._whens: dict = {}
         self._targets: dict = {}
+        self._pool_cache: dict = {}
 
     # ---- implementation lookup ---------------------------------------------------------------
 
@@ -352,8 +353,21 @@ class Session:
                 out.append(cl)
         return out
 
+    def _pool_getters(self, spec) -> list:
+        getters = self._pool_cache.get(spec.name)
+        if getters is None:
+            types = [p.type for p in spec.value_params]
+            for p in spec.port_params:
+                port = self.c.ports[p.port]
+                types += [self.c.type_of(sv["ty"]) for sv in port.get("state", [])]
+                types += [self.c.type_of(m["ret"]) for m in port.get("methods", []) if m.get("ret") and not m.get("body")]
+            getters = self._pool_cache[spec.name] = self.builder.pool_getters(types)
+        return getters
+
     def _draw_once(self, spec, data):
         self.builder.new_epoch()
+        for get in self._pool_getters(spec):
+            get(data.draw)
         args = {p.name: data.draw(self.param_strategy(spec, p)) for p in spec.value_params}
         port_states = {}
         for p in spec.port_params:
@@ -649,7 +663,7 @@ class Session:
             if code not in NO_SHRINK:
                 final = self.shrink(spec, impl, code)
             found[code] = final or firsts[code]
-        violations = [found[c] for c in sorted(found, key=_code_rank)]
+        violations = [self.readable(found[c], impl) for c in sorted(found, key=_code_rank)]
         for v in violations:
             self.attach_trace(v, impl)
         entry["violations"] = [self.violation_json(v) for v in violations]
@@ -703,6 +717,91 @@ class Session:
         except engine.Unsatisfied:
             return None
 
+    # ---- readable counterexamples -------------------------------------------------------------
+
+    def readable(self, v: Violation, impl) -> Violation:
+        """The same violation on a more readable input: fewer collection elements, then generated strings
+        renamed to `"a"`, `"b"`, ... (see `relabel.py`). Each change is re-run and kept only when the same
+        check fails the same way."""
+        case = v.case
+        if case is None or case.outcome is None or case.text is not None or v.code in NO_SHRINK:
+            return v
+        spec = case.spec
+        rec = {}
+        for port in case.outcome.ports.values():
+            rec.update(port.recorded_returns())
+        best = {"v": v}
+
+        def same(x: Violation) -> bool:
+            if x.code != v.code:
+                return False
+            if v.clause is None or x.clause is None:
+                return v.clause is None and x.clause is None
+            return x.clause.kind == v.clause.kind and x.clause.index == v.clause.index
+
+        def check(args, ps, recorded) -> bool:
+            try:
+                if not all(self.conv.conforms(p.type, args[p.name]) for p in spec.value_params):
+                    return False
+            except Exception:  # noqa: BLE001
+                return False
+            if not self.requires_hold(spec, args, ps):
+                return False
+            errors = list(self.errors)
+            _o, vs = self.run_case(spec, impl, args, ps, ReplayResponder(recorded, ZeroResponder()), rerun=False)
+            self.errors[:] = errors
+            match = next((x for x in vs if same(x)), None)
+            if match is None:
+                return False
+            best["v"] = match
+            return True
+
+        args, ps = case.args, case.port_states
+        args = relabel.simplify(args, lambda a2: check(a2, ps, rec))
+        strings = relabel.collect(args, ps, rec)
+        if strings:
+            relabel.relabel(
+                strings,
+                lambda m: check(
+                    relabel.substitute(args, m),
+                    relabel.substitute(ps, m),
+                    {k: relabel.substitute(x, m) for k, x in rec.items()},
+                ),
+            )
+        return best["v"]
+
+    def readable_law(self, spec, v: Violation) -> Violation:
+        """A `V_LAW` counterexample with generated strings renamed when the law still fails on them."""
+        if v.code != "V_LAW" or v.case is None:
+            return v
+        bindings = v.case.args
+        best = {"v": v}
+
+        def fails(b) -> bool:
+            if not all(self.conv.conforms(p.type, b[p.name]) for p in spec.binders):
+                return False
+            env = {**b, "@ctx": CallContext(self, "zero")}
+            errors = list(self.errors)
+            try:
+                for cl in spec.requires:
+                    if not cl.eval(env):
+                        return False
+                if spec.body.eval(env):
+                    return False
+            except Exception:  # noqa: BLE001 - a binding the law cannot evaluate is not a counterexample
+                return False
+            finally:
+                self.errors[:] = errors
+            case = Case(None, b, {}, v.case.outcome, text=self.law_call(spec, b))
+            detail = self.explain(spec.body.ir, {**b, "@ctx": CallContext(self, "zero")})
+            best["v"] = Violation(v.code, v.clause, v.message, detail, case)
+            return True
+
+        strings = relabel.collect(bindings)
+        if strings:
+            relabel.relabel(strings, lambda m: fails(relabel.substitute(bindings, m)))
+        return best["v"]
+
     def attach_trace(self, v: Violation, impl):
         case = v.case
         if case is None or case.outcome is None or not case.args and case.spec.value_params:
@@ -733,10 +832,13 @@ class Session:
         errors_before = len(self.errors)
         stats = {"accepted": 0, "rejected": 0, "raised": 0}
         firsts: dict[str, Violation] = {}
+        law_pools = self.builder.pool_getters([b.type for b in spec.binders])
 
         def make_body(target: str | None):
             def body(data):
                 self.builder.new_epoch()
+                for get in law_pools:
+                    get(data.draw)
                 env = {b.name: data.draw(self.builder.strategy(b.type)) for b in spec.binders}
                 bindings = dict(env)
                 ctx = CallContext(self, "law", data)
@@ -812,7 +914,9 @@ class Session:
             found[code] = final or firsts[code]
         entry["cases"] = stats["accepted"]
         entry["discarded"] = stats["rejected"] + stats["raised"]
-        entry["violations"] = [self.violation_json(found[c]) for c in sorted(found, key=_code_rank)]
+        entry["violations"] = [
+            self.violation_json(self.readable_law(spec, found[c])) for c in sorted(found, key=_code_rank)
+        ]
         if entry["violations"]:
             entry["status"] = "fail"
         elif len(self.errors) > errors_before:

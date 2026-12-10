@@ -83,7 +83,13 @@ def render(v) -> str:
     if isinstance(v, dict):
         if not v:
             return "{}"
-        return "{" + ", ".join(f"{render(k)}: {render(x)}" for k, x in v.items()) + "}"
+        items = list(v.items())
+        try:
+            # Maps are unordered; sorted keys read better and do not depend on how a map was built.
+            items.sort(key=lambda kv: kv[0])
+        except TypeError:
+            pass
+        return "{" + ", ".join(f"{render(k)}: {render(x)}" for k, x in items) + "}"
     if isinstance(v, (type({}.keys()), type({}.values()), type({}.items()))):
         return render(list(v))
     if isinstance(v, PortView):

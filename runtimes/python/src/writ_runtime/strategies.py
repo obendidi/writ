@@ -238,6 +238,53 @@ class StrategyBuilder:
         """Start a new input-drawing attempt: alias pools are drawn afresh on first use."""
         self._pools.clear()
 
+    def pool_getters(self, types: list[T]) -> list:
+        """Accessors for every pool that drawing values of `types` can use, in a fixed order. Drawing them
+        first in each attempt keeps pool choices at the start of the choice sequence, so the shrinker can
+        delete collection elements without redrawing the pools those elements happened to draw."""
+        out: dict[str, object] = {}
+        seen: set[int] = set()
+
+        def walk(t):
+            if id(t) in seen:
+                return
+            seen.add(id(t))
+            if isinstance(t, TPrim):
+                if t.name in ("str", "int"):
+                    out.setdefault("~" + t.name, self._anon_pool(t))
+            elif isinstance(t, TAlias):
+                out.setdefault(t.name, self._pool(t))
+                _preds, base = _flatten(t.target) if isinstance(t.target, TRefined) else ([], t.target)
+                if not isinstance(base, TPrim):
+                    walk(t.target)
+            elif isinstance(t, TRefined):
+                _preds, base = _flatten(t)
+                if isinstance(base, TAlias):
+                    walk(base)
+                elif not isinstance(base, TPrim):
+                    walk(base)
+            elif isinstance(t, (TList, TSet)):
+                walk(t.elem)
+            elif isinstance(t, TMap):
+                walk(t.key)
+                walk(t.val)
+            elif isinstance(t, TTuple):
+                for i in t.items:
+                    walk(i)
+            elif isinstance(t, TOpt):
+                walk(t.inner)
+            elif isinstance(t, TRecord):
+                for _n, ft in t.fields:
+                    walk(ft)
+            elif isinstance(t, TEnum):
+                for fields in t.variants.values():
+                    for _n, ft in fields:
+                        walk(ft)
+
+        for t in types:
+            walk(t)
+        return list(out.values())
+
     def snapshot_pools(self) -> dict:
         return dict(self._pools)
 
