@@ -1162,3 +1162,83 @@ fn upper_snake_is_only_for_variants() {
         &["writ m", "", "enum ERROR_CODES:", "    A"],
     );
 }
+
+// ---- optional narrowing -------------------------------------------------------------------
+
+const NARROW_HEAD: [&str; 9] = [
+    "writ m",
+    "",
+    "type Window:",
+    "    size: int",
+    "type Limiter:",
+    "    window: Window?",
+    "    windows: map[str, Window?]",
+    "",
+    "fn f(xs: list[int?], limiter: Limiter, k: str) -> int?:",
+];
+
+fn narrowing(lines: &[&'static str]) -> Vec<&'static str> {
+    let mut v = NARROW_HEAD.to_vec();
+    v.push("    ensures:");
+    v.extend_from_slice(lines);
+    v
+}
+
+#[test]
+fn guards_narrow_names_fields_indexes_and_calls() {
+    let lines = narrowing(&[
+        "        xs[0] != none implies xs[0] > 3",
+        "        len(xs) > 0 and xs[0] != none and xs[0] + 1 > 0",
+        "        (xs[-1] + 1 if xs[-1] != none else 0) >= 0",
+        "        limiter.window != none implies limiter.window.size > 0",
+        "        limiter.windows.get(k) != none implies limiter.windows.get(k).size > 0",
+        "        k in limiter.windows and limiter.windows[k] != none and limiter.windows[k].size > 0",
+        "        result == none or result > 0",
+        "        not (result == none) implies result > 0",
+        "        all(x > 0 for x in xs if x != none)",
+    ]);
+    let diags = check(&[("m", &lines)]);
+    assert!(diags.is_empty(), "{diags:#?}");
+}
+
+#[test]
+fn unguarded_index_names_the_expression() {
+    let lines = narrowing(&["        xs[0] > 3"]);
+    let diags = check(&[("m", &lines)]);
+    expect_in("E_TYPE", 11, "m.writ", &diags, &lines);
+    assert_eq!(
+        diags[0].message,
+        "`xs[0]` has type `int?` and may be none here"
+    );
+    let fix = diags[0].fix.as_deref().unwrap();
+    assert!(fix.contains("`xs[0] != none implies ...`"), "{fix}");
+    assert!(
+        fix.contains("declare its type as `int` instead of `int?`"),
+        "{fix}"
+    );
+}
+
+#[test]
+fn unguarded_field_names_the_source_expression() {
+    let lines = narrowing(&["        limiter.window.size > 0"]);
+    let diags = check(&[("m", &lines)]);
+    expect_in("E_TYPE", 11, "m.writ", &diags, &lines);
+    assert_eq!(
+        diags[0].message,
+        "`limiter.window` has type `Window?` and may be none here"
+    );
+}
+
+#[test]
+fn narrowing_does_not_cross_a_rebinding() {
+    let lines = narrowing(&["        xs[0] != none and all(xs[0] > 0 for xs in [[1, none]])"]);
+    let diags = check(&[("m", &lines)]);
+    expect_in("E_TYPE", 11, "m.writ", &diags, &lines);
+}
+
+#[test]
+fn narrowing_does_not_reach_the_left_side() {
+    let lines = narrowing(&["        xs[0] > 3 and xs[0] != none"]);
+    let diags = check(&[("m", &lines)]);
+    expect_in("E_TYPE", 11, "m.writ", &diags, &lines);
+}

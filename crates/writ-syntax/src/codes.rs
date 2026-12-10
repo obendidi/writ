@@ -158,7 +158,7 @@ pub const CODES: &[CodeDoc] = &[
     doc(
         "E_TYPE",
         "An expression has the wrong type for its position.",
-        "Expressions follow Python semantics on the Writ value model with static rules: `/` divides floats only (use `//` for ints); `|` is set union or map merge and `&` set intersection; `and`/`or`/`not`/`implies` take booleans; `+` concatenates str, list, and tuple values of one type; `==` compares values of compatible types; `x == none` needs an optional `x`; an optional value must be guarded (`x != none and ...`) before use; generators are only the sole argument of all, any, sum, min, max, sorted, list, or set.",
+        "Expressions follow Python semantics on the Writ value model with static rules: `/` divides floats only (use `//` for ints); `|` is set union or map merge and `&` set intersection; `and`/`or`/`not`/`implies` take booleans; `+` concatenates str, list, and tuple values of one type; `==` compares values of compatible types; `x == none` needs an optional `x`; an optional value is used only after a guard narrows it (`x != none and ...`, `x != none implies ...`, or `... if x != none else ...`, where `x` may be a name, field, index, or call such as `m.get(k)`); generators are only the sole argument of all, any, sum, min, max, sorted, list, or set.",
     ),
     doc(
         "E_TYPE_ARGS",

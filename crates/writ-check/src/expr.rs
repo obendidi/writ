@@ -99,19 +99,51 @@ impl Cx {
             }
     }
 
-    fn narrow(&self, path: &str, t: Ty) -> Ty {
+    /// `key` was tested `!= none` by an enclosing guard, and the name it starts from has not been
+    /// rebound by a comprehension since.
+    fn is_narrowed(&self, key: &str) -> bool {
+        let root = key.split(['.', '[', '(']).next().unwrap_or(key);
+        for f in self.narrowed.iter().rev() {
+            if f == key {
+                return true;
+            }
+            if f.strip_prefix('!') == Some(root) {
+                return false;
+            }
+        }
+        false
+    }
+
+    fn narrow(&self, key: &str, t: Ty) -> Ty {
         match t {
-            Ty::Opt(inner) if self.narrowed.iter().any(|p| p == path) => *inner,
+            Ty::Opt(inner) if self.is_narrowed(key) => *inner,
             t => t,
         }
     }
 }
 
-/// `x`, `x.f`, `x.f.g` for narrowing.
-fn path_of(e: &Expr) -> Option<String> {
+/// A structural key for expressions that can be narrowed: names, field reads, indexing, and calls
+/// over those and literals (`x`, `t.note`, `xs[0]`, `m[k].f`, `m.get(k)`). Contract expressions
+/// have no side effects, so the same key always denotes the same value within one expression.
+fn key_of(e: &Expr) -> Option<String> {
     match &e.kind {
         ExprKind::Name { name } => Some(name.clone()),
-        ExprKind::Attr { obj, name } => Some(format!("{}.{}", path_of(obj)?, name.name)),
+        ExprKind::Attr { obj, name } => Some(format!("{}.{}", key_of(obj)?, name.name)),
+        ExprKind::Index { obj, index } => Some(format!("{}[{}]", key_of(obj)?, key_of(index)?)),
+        ExprKind::Call { func, args } => {
+            let mut parts = Vec::new();
+            for a in args {
+                let v = key_of(&a.value)?;
+                parts.push(match &a.name {
+                    Some(n) => format!("{}={v}", n.name),
+                    None => v,
+                });
+            }
+            Some(format!("{}({})", key_of(func)?, parts.join(", ")))
+        }
+        ExprKind::Int { value } => Some(value.clone()),
+        ExprKind::Str { value } => Some(format!("{value:?}")),
+        ExprKind::Bool { value } => Some(value.to_string()),
         _ => None,
     }
 }
@@ -129,7 +161,7 @@ fn facts(e: &Expr, positive: bool, out: &mut Vec<String>) {
                 return;
             };
             if matches!((op, positive), (CmpOp::Ne, true) | (CmpOp::Eq, false))
-                && let Some(p) = path_of(target)
+                && let Some(p) = key_of(target)
             {
                 out.push(p);
             }
@@ -155,7 +187,7 @@ fn facts(e: &Expr, positive: bool, out: &mut Vec<String>) {
             facts(right, false, out);
         }
         ExprKind::Is { operand, .. } if positive => {
-            if let Some(p) = path_of(operand) {
+            if let Some(p) = key_of(operand) {
                 out.push(p);
             }
         }
@@ -236,10 +268,7 @@ impl<'a> Mc<'a> {
         if let Ty::Opt(inner) = found
             && Ty::fits(inner, want)
         {
-            let what = path_of(e).unwrap_or_else(|| "the value".into());
-            d = d.with_fix(format!(
-                "`{what}` may be none; guard it, for example `{what} != none and ...`"
-            ));
+            d = d.with_fix(self.narrow_fix(e, inner));
         } else if *want == Ty::Bool {
             d = d.with_fix("write a condition that is true or false, for example a comparison");
         } else if *want == Ty::Float && *found == Ty::Int {
@@ -255,6 +284,23 @@ impl<'a> Mc<'a> {
     }
 
     pub(crate) fn synth(&mut self, cx: &mut Cx, e: &Expr) -> Ty {
+        let t = self.synth_raw(cx, e);
+        match (&t, &e.kind) {
+            (
+                Ty::Opt(_),
+                ExprKind::Name { .. }
+                | ExprKind::Attr { .. }
+                | ExprKind::Index { .. }
+                | ExprKind::Call { .. },
+            ) => match key_of(e) {
+                Some(k) => cx.narrow(&k, t),
+                None => t,
+            },
+            _ => t,
+        }
+    }
+
+    fn synth_raw(&mut self, cx: &mut Cx, e: &Expr) -> Ty {
         match &e.kind {
             ExprKind::Int { .. } => Ty::Int,
             ExprKind::Float { .. } => Ty::Float,
@@ -296,7 +342,7 @@ impl<'a> Mc<'a> {
                 Ty::Tuple(items.iter().map(|i| self.value(cx, i)).collect())
             }
             ExprKind::Call { func, args } => self.call(cx, e, func, args),
-            ExprKind::Attr { obj, name } => self.attr(cx, e, obj, name),
+            ExprKind::Attr { obj, name } => self.attr(cx, obj, name),
             ExprKind::Index { obj, index } => self.index(cx, obj, index),
             ExprKind::Slice { obj, lo, hi } => {
                 let t = self.value(cx, obj);
@@ -324,6 +370,7 @@ impl<'a> Mc<'a> {
                     match t {
                         Ty::Int | Ty::Float => t,
                         t if t.is_vague() => t,
+                        Ty::Opt(_) => self.maybe_none(operand, &t),
                         t => self.type_error(
                             e.span,
                             format!("unary `-` needs a number, found `{t}`"),
@@ -420,18 +467,38 @@ impl<'a> Mc<'a> {
         }
     }
 
+    /// The expression as written in the source, on one line.
+    pub(crate) fn source_text(&self, e: &Expr) -> String {
+        let raw = self
+            .sm
+            .src
+            .get(e.span.start as usize..e.span.end as usize)
+            .unwrap_or("");
+        raw.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    fn narrow_fix(&self, e: &Expr, inner: &Ty) -> String {
+        let what = self.source_text(e);
+        format!(
+            "narrow it before use: `{what} != none and ...`, `{what} != none implies ...`, or `... if {what} != none else ...`; or, if it is never none, declare its type as `{inner}` instead of `{inner}?`"
+        )
+    }
+
     fn maybe_none(&mut self, e: &Expr, t: &Ty) -> Ty {
-        let what = path_of(e).unwrap_or_else(|| "this value".into());
+        let what = self.source_text(e);
+        let inner = match t {
+            Ty::Opt(i) => (**i).clone(),
+            t => t.clone(),
+        };
         let d = self
             .err(
                 "E_TYPE",
                 e.span,
-                format!("`{what}` has type `{t}` and may be none"),
+                format!("`{what}` has type `{t}` and may be none here"),
             )
+            .with_expected(format!("`{inner}`"))
             .with_found(format!("`{t}`"))
-            .with_fix(format!(
-                "guard it first, for example `{what} != none and ...`"
-            ));
+            .with_fix(self.narrow_fix(e, &inner));
         self.emit(d);
         Ty::Err
     }
@@ -633,7 +700,7 @@ impl<'a> Mc<'a> {
 
     // ---- attributes and port views -------------------------------------------------------
 
-    fn attr(&mut self, cx: &mut Cx, e: &Expr, obj: &Expr, name: &Ident) -> Ty {
+    fn attr(&mut self, cx: &mut Cx, obj: &Expr, name: &Ident) -> Ty {
         if let ExprKind::Name { name: p } = &obj.kind
             && let Some(port) = cx.port_param(p)
         {
@@ -651,11 +718,7 @@ impl<'a> Mc<'a> {
             return self.method_view(cx, &port, p, m, name);
         }
         let t = self.value(cx, obj);
-        let ft = self.field(&t, obj, name);
-        match path_of(e) {
-            Some(path) => cx.narrow(&path, ft),
-            None => ft,
-        }
+        self.field(&t, obj, name)
     }
 
     fn view_mode(&mut self, cx: &Cx, span: Span, what: &str) -> bool {
@@ -954,6 +1017,12 @@ impl<'a> Mc<'a> {
         }
         let l = self.value(cx, left);
         let r = self.value(cx, right);
+        if let Ty::Opt(_) = l {
+            return self.maybe_none(left, &l);
+        }
+        if let Ty::Opt(_) = r {
+            return self.maybe_none(right, &r);
+        }
         if l.is_vague() || r.is_vague() {
             return if l == Ty::Any || r == Ty::Any {
                 Ty::Any
@@ -1065,7 +1134,7 @@ impl<'a> Mc<'a> {
                 let never_none = |t: &Ty| !matches!(t, Ty::Opt(_) | Ty::None);
                 if (*l == Ty::None && never_none(r)) || (*r == Ty::None && never_none(l)) {
                     let (val, t) = if *l == Ty::None { (re, r) } else { (le, l) };
-                    let what = path_of(val).unwrap_or_else(|| "the value".into());
+                    let what = self.source_text(val);
                     let d = self
                         .err(
                             "E_TYPE",
@@ -1092,6 +1161,14 @@ impl<'a> Mc<'a> {
                 }
             }
             CmpOp::Lt | CmpOp::Le | CmpOp::Gt | CmpOp::Ge => {
+                if matches!(l, Ty::Opt(_)) {
+                    self.maybe_none(le, l);
+                    return;
+                }
+                if matches!(r, Ty::Opt(_)) {
+                    self.maybe_none(re, r);
+                    return;
+                }
                 let ok = Ty::join(l, r).is_some_and(|t| t.orderable() && !matches!(t, Ty::Opt(_)));
                 if !ok {
                     let fix = if matches!(l, Ty::Opt(_)) || matches!(r, Ty::Opt(_)) {
@@ -1106,6 +1183,10 @@ impl<'a> Mc<'a> {
                 }
             }
             CmpOp::In | CmpOp::NotIn => {
+                if matches!(r, Ty::Opt(_)) {
+                    self.maybe_none(re, r);
+                    return;
+                }
                 let elem = match r {
                     Ty::List(t) | Ty::Set(t) => Some((**t).clone()),
                     Ty::Map(k, _) => Some((**k).clone()),
@@ -1238,6 +1319,7 @@ impl<'a> Mc<'a> {
             match &c.target {
                 Target::Name { name } => {
                     self.check_target_name(name);
+                    cx.narrowed.push(format!("!{}", name.name));
                     cx.locals.push((name.name.clone(), elem));
                 }
                 Target::Tuple { names } => {
@@ -1255,6 +1337,7 @@ impl<'a> Mc<'a> {
                     };
                     for (n, t) in names.iter().zip(tys) {
                         self.check_target_name(n);
+                        cx.narrowed.push(format!("!{}", n.name));
                         cx.locals.push((n.name.clone(), t));
                     }
                 }
