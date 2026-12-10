@@ -1,4 +1,4 @@
-"""In-process API. `writ compile` generates pytest files that call `verify`; the CLI calls both."""
+"""In-process API. `writ compile` generates pytest files that call `verify`; the CLI calls all three."""
 
 from __future__ import annotations
 
@@ -127,5 +127,36 @@ def lint(ir: dict, root: str, seed: int = 0, cases: int = 200, timeout_ms: int =
         return report
     result, errors = run_lint(c, seed=seed, cases=cases, timeout_ms=timeout_ms, only=only)
     report["lint"] = result
+    report["errors"] = errors
+    return report
+
+
+def gaps(
+    ir: dict,
+    root: str,
+    impl: str | None = None,
+    seed: int = 0,
+    cases: int = 200,
+    timeout_ms: int = 1000,
+    only: list[str] | None = None,
+    max_per_fn: int = 3,
+    _internal: dict | None = None,
+) -> dict:
+    from .gaps import run_gaps
+
+    report = _base_report("gaps", ir, seed)
+    try:
+        prep = Prepared(ir, root, impl)
+    except RuntimeProblem as p:
+        report["errors"].append({"code": p.code, "message": p.message, "detail": p.detail})
+        return report
+    if prep.problem is not None:
+        report["errors"].append({"code": prep.problem.code, "message": prep.problem.message, "detail": prep.problem.detail})
+        report["gaps"] = []
+        return report
+    result, errors = run_gaps(
+        prep, seed=seed, cases=cases, timeout_ms=timeout_ms, only=only, max_per_fn=max_per_fn, internal=_internal
+    )
+    report["gaps"] = result
     report["errors"] = errors
     return report

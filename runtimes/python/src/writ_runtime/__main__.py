@@ -1,4 +1,4 @@
-"""`python -m writ_runtime verify|lint [flags]` (docs/runtime-protocol.md section 2)."""
+"""`python -m writ_runtime verify|lint|gaps [flags]` (docs/runtime-protocol.md section 2)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 
-_COMMANDS = ("verify", "lint")
+_COMMANDS = ("verify", "lint", "gaps")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -23,6 +23,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--only", action="append", default=None, help="restrict to these functions or laws")
     p.add_argument("--result-fd", type=int, default=3)
     p.add_argument("--nonce", default="")
+    p.add_argument("--max-per-fn", type=int, default=3, help="gaps: questions per function")
     return p
 
 
@@ -84,8 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     common = dict(seed=args.seed, cases=args.cases, timeout_ms=args.timeout_ms, only=args.only)
     if args.command == "verify":
         report = api.verify(ir, args.root, impl=args.impl, **common)
-    else:
+    elif args.command == "lint":
         report = api.lint(ir, args.root, **common)
+    else:
+        report = api.gaps(ir, args.root, impl=args.impl, max_per_fn=args.max_per_fn, **common)
     line = json.dumps({"nonce": nonce, "report": report}, ensure_ascii=False, separators=(",", ":")) + "\n"
     ambient.release_fd(out_fd)
     _write_all(out_fd, line.encode("utf-8"))
