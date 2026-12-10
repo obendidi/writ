@@ -129,7 +129,7 @@ Rules for callers:
   stops network access.
 - **No sandbox, no verdict in CI.** `SandboxMode::Required` fails with `E_SANDBOX_REQUIRED` when the
   tool is missing. Windows has no supported sandbox, so `writ verify --ci` should refuse there.
-  `IfAvailable` runs unsandboxed with a warning for local use; `Off` is for the human who chose it.
+  `IfAvailable` (the local default of `writ verify`) runs unsandboxed with a warning; `--no-sandbox` turns the sandbox off for the human who chose it, and `--ci` refuses it.
 
 What the sandbox does not do: it does not limit CPU, memory, disk in the scratch directory, or process
 count (only the per-call timeout, `V_TIMEOUT`); on macOS it does not kill a background process the
