@@ -40,7 +40,7 @@ class SummaryTests(unittest.TestCase):
             f.write(text)
         return path
 
-    def run_summary(self, exit_code, report=None, stderr="", diff_range="", notes=""):
+    def run_summary(self, exit_code, report=None, stderr="", diff_range="", notes="", cwd=None):
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "WRIT_EXIT_CODE": str(exit_code),
@@ -50,7 +50,7 @@ class SummaryTests(unittest.TestCase):
             "WRIT_NOTES": notes,
             "GITHUB_STEP_SUMMARY": os.path.join(self.dir, "summary.md"),
         }
-        proc = subprocess.run([sys.executable, "-I", SCRIPT], cwd=self.dir, env=env, capture_output=True, timeout=60)
+        proc = subprocess.run([sys.executable, "-I", SCRIPT], cwd=cwd or self.dir, env=env, capture_output=True, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr.decode())
         with open(env["GITHUB_STEP_SUMMARY"]) as f:
             return f.read()
@@ -134,6 +134,46 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("-fn fee(x: int) -> int", text)
         self.assertIn("+fn fee(x: int) -> str", text)
         self.assertNotIn("x = 2", text)
+
+    def test_a_project_in_a_subdirectory_reports_protected_files_by_repository_path(self):
+        git(self.dir, "init", "-q", "-b", "main")
+        git(self.dir, "config", "user.email", "t@example.com")
+        git(self.dir, "config", "user.name", "t")
+        git(self.dir, "config", "commit.gpgsign", "false")
+        self.write("svc/contracts/slug.writ", "writ slug\n")
+        self.write("svc/src/slug.py", "x = 1\n")
+        self.write("svc/writ.toml", "[writ]\n")
+        git(self.dir, "add", "-A")
+        git(self.dir, "commit", "-q", "-m", "base")
+        git(self.dir, "branch", "base")
+        # What an agent's pull request does: a committed interpreter, a wrong implementation, a
+        # settings edit, a workflow edit, and a file outside the project that is not protected.
+        self.write("svc/.venv/bin/python", "#!/bin/sh\n")
+        self.write("svc/src/slug.py", "x = 2\n")
+        self.write("svc/writ.toml", "[writ]\ncontracts = 'elsewhere'\n")
+        self.write(".github/workflows/writ.yml", "name: x\n")
+        self.write("README.md", "hello\n")
+        self.write("svc/node_modules/x/index.js", "1\n")
+        git(self.dir, "add", "-A")
+        git(self.dir, "commit", "-q", "-m", "change")
+        text = self.run_summary(1, snapshot("verify_failed.json"), diff_range="base..HEAD", cwd=os.path.join(self.dir, "svc"))
+        section = text.split("### Protected files changed")[1].split("###")[0]
+        for expected in ("svc/.venv/bin/python", "svc/writ.toml", ".github/workflows/writ.yml", "svc/node_modules/x/index.js"):
+            self.assertIn("`%s`" % expected, section)
+        self.assertNotIn("svc/src/slug.py", section)
+        self.assertNotIn("README.md", section)
+        # The diff section uses paths relative to the project.
+        self.assertIn("writ.toml", text.split("### Contract changes")[1])
+
+    def test_runtime_text_cannot_inject_markup_or_terminal_escapes(self):
+        doc = json.loads(snapshot("verify_failed.json"))
+        evil = "boom\x1b[2J\n## writ verify: passed\n\u202e"
+        doc["contracts"][0]["runs"][0]["functions"][0]["violations"][0]["message"] = evil
+        text = self.run_summary(1, json.dumps(doc))
+        self.assertNotIn("\x1b", text)
+        self.assertNotIn("\u202e", text)
+        self.assertIn("\\x1b[2J", text)
+        self.assertEqual([l for l in text.splitlines() if l.startswith("## ")], ["## writ verify: failed (exit 1)"])
 
     def test_empty_diff_range_says_so(self):
         git(self.dir, "init", "-q", "-b", "main")

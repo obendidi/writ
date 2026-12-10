@@ -1,28 +1,39 @@
-#!/usr/bin/env python3
 """writ Stop hook for Claude Code.
 
-Runs `writ verify --json` in the project and blocks the agent from finishing while it fails,
-returning the failing codes and calls as the reason so the agent can fix the implementation.
-Reads the document described in docs/cli.md (`ok`, `diagnostics`, `contracts[].runs[]`, `seal`).
+Runs `writ verify --ci --json` in the project, the same checks CI runs (fresh seed, sandbox,
+case floor, and a clean seal: signature, changed, missing, unsealed contracts and writ.toml),
+and blocks the agent from finishing while it fails, returning the failing codes and calls as the
+reason so the agent can fix the implementation.
 
-* Does nothing outside a writ project (no writ.toml above the working directory).
-* Does nothing when `stop_hook_active` is true: Claude Code is already continuing because of
-  this hook, so a second block would only loop. (Claude Code also caps consecutive
-  continuations.)
+Blocking is bounded, because Claude Code lets a session stop once a hook has blocked it and
+because a failure the agent cannot fix (a seal only the human can renew, a missing sandbox)
+would otherwise trap it. The hook blocks up to WRIT_STOP_MAX_BLOCKS times (default 3) per
+session, counting across `stop_hook_active` continuations, and resets when verification passes.
+After that it lets the agent finish and prints a loud message the human sees: "writ verify
+--ci is STILL FAILING". The hook is a nudge for the agent. What stops a bad change is CI, not
+this hook.
+
+* The project is found from CLAUDE_PROJECT_DIR (the payload's `cwd` follows the agent's `cd`).
+  Nothing happens outside a writ project.
 * Does nothing, with a warning, when the `writ` binary is not installed.
 * WRIT_STOP_VERIFY=0 turns the hook off; WRIT_STOP_TIMEOUT sets the verify time limit in
-  seconds (default 600).
+  seconds (default 600). Block counts live in CLAUDE_PLUGIN_DATA, or a per-user directory under
+  the system temp directory.
 
+Reads the document described in docs/cli.md (`ok`, `diagnostics`, `contracts[].runs[]`, `seal`).
 Input: the Stop JSON on stdin. Output: `{"decision": "block", "reason": ...}` on stdout to keep
-the agent working, or nothing to let it stop. Python 3.8+, standard library only.
+the agent working, `{"systemMessage": ...}` to tell the human, or nothing. Python 3.8+,
+standard library only.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 MAX_ITEMS = 3
 MAX_REASON = 4000
@@ -126,26 +137,35 @@ def format_item(index, item):
     return "\n".join(lines)
 
 
-def build_reason(exit_code, stdout, stderr):
+def build_reason(exit_code, stdout, stderr, attempt=None, limit=None):
     doc = parse_report(stdout)
     items = failures(doc) if doc is not None else []
-    head = "`writ verify` failed (exit %s), so the work is not finished." % exit_code
+    head = "`writ verify --ci` failed (exit %s), so the work is not finished." % exit_code
+    if attempt is not None:
+        head += " (stop attempt %d of %d)" % (attempt, limit)
     if items:
         shown = items[:MAX_ITEMS]
         body = "\n".join(format_item(i + 1, f) for i, f in enumerate(shown))
         more = len(items) - len(shown)
         if more > 0:
-            body += "\n... and %d more; run `writ verify` for the full list." % more
+            body += "\n... and %d more; run `writ verify --ci` for the full list." % more
         if doc.get("seed") is not None:
-            body += "\nseed %s (replay: writ verify --seed %s)" % (doc["seed"], doc["seed"])
+            body += "\nseed %s (replay: writ verify --ci --seed %s)" % (doc["seed"], doc["seed"])
     else:
         tail = (stderr.strip() or stdout.strip())[-1200:]
         body = tail or "(no output)"
-    tail_advice = (
-        "Fix the implementation and run `writ verify` again until it passes. Do not edit sealed "
-        "contracts, writ.lock, or .writ/; if the contract itself looks wrong, stop and ask the human."
-    )
-    return ("%s\n%s\n\n%s" % (head, body, tail_advice))[:MAX_REASON]
+    only_seal = bool(items) and all(str(i.get("code", "")).startswith("E_SEAL_") for i in items)
+    if only_seal:
+        advice = (
+            "Only the human can renew a seal: tell them which contract or file changed and ask them to "
+            "review it and run `writ seal`. Do not edit sealed contracts, writ.lock, writ.toml, or .writ/."
+        )
+    else:
+        advice = (
+            "Fix the implementation and run `writ verify` again until it passes. Do not edit sealed "
+            "contracts, writ.lock, writ.toml, or .writ/; if the contract itself looks wrong, stop and ask the human."
+        )
+    return ("%s\n%s\n\n%s" % (head, body, advice))[:MAX_REASON]
 
 
 def block(reason):
@@ -156,16 +176,48 @@ def warn(message):
     print(json.dumps({"systemMessage": message}))
 
 
+def state_file(session_id):
+    base = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not base:
+        uid = os.getuid() if hasattr(os, "getuid") else 0
+        base = os.path.join(tempfile.gettempdir(), "writ-stop-%s" % uid)
+    try:
+        os.makedirs(base, exist_ok=True)
+    except OSError:
+        return None
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", session_id or "unknown")[:80] or "unknown"
+    return os.path.join(base, "stop-%s.json" % safe)
+
+
+def read_blocks(path):
+    try:
+        with open(path) as f:
+            return int(json.load(f).get("blocks", 0))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return 0
+
+
+def write_blocks(path, count):
+    if not path:
+        return
+    try:
+        if count:
+            with open(path, "w") as f:
+                json.dump({"blocks": count}, f)
+        elif os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
     except ValueError:
         return 0
-    if payload.get("stop_hook_active"):
-        return 0
     if os.environ.get("WRIT_STOP_VERIFY") == "0":
         return 0
-    root = find_root(payload.get("cwd") or os.getcwd())
+    root = find_root(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or os.getcwd())
     if root is None:
         return 0
     writ = shutil.which("writ")
@@ -177,31 +229,45 @@ def main():
     except ValueError:
         timeout = 600.0
     try:
+        limit = max(1, int(os.environ.get("WRIT_STOP_MAX_BLOCKS", "3")))
+    except ValueError:
+        limit = 3
+    state = state_file(str(payload.get("session_id") or ""))
+
+    try:
         proc = subprocess.run(
-            [writ, "verify", "--json"],
+            [writ, "verify", "--ci", "--json"],
             cwd=root,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=timeout,
         )
+        code = proc.returncode
+        stdout = proc.stdout.decode("utf-8", "replace")
+        stderr = proc.stderr.decode("utf-8", "replace")
     except subprocess.TimeoutExpired:
-        block(
-            "`writ verify` did not finish within %d seconds. Check for an implementation that "
-            "hangs or loops, fix it, and run `writ verify` again." % timeout
+        code, stdout = 124, ""
+        stderr = (
+            "`writ verify --ci` did not finish within %d seconds. Check for an implementation that "
+            "hangs or loops." % timeout
         )
-        return 0
     except OSError as exc:
-        warn("writ: could not run `writ verify`: %s" % exc)
+        warn("writ: could not run `writ verify --ci`: %s" % exc)
         return 0
-    if proc.returncode == 0:
+    if code == 0:
+        write_blocks(state, 0)
         return 0
-    block(
-        build_reason(
-            proc.returncode,
-            proc.stdout.decode("utf-8", "replace"),
-            proc.stderr.decode("utf-8", "replace"),
-        )
+
+    blocks = read_blocks(state) if state else 0
+    if blocks < limit:
+        write_blocks(state, blocks + 1)
+        block(build_reason(code, stdout, stderr, blocks + 1, limit))
+        return 0
+    detail = build_reason(code, stdout, stderr).split("\n\n")[0]
+    warn(
+        "writ: `writ verify --ci` is STILL FAILING after %d stop attempts, and the agent was allowed to "
+        "finish anyway. Do not merge this work until it passes.\n%s" % (limit, detail)
     )
     return 0
 

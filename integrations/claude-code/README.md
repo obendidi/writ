@@ -7,13 +7,15 @@ A Claude Code plugin that makes the agent work inside the contract boundary:
   states the rules: never edit sealed contracts, `writ.lock`, or `.writ/`; if a contract looks wrong,
   stop and ask. The grammar card is bundled as `skills/writ/references/grammar-card.md`.
 - **PreToolUse hook** (`hooks/pre_tool_use.py`): denies Edit, Write, MultiEdit, and NotebookEdit on
-  sealed contracts (paths listed in `writ.lock`), `writ.lock`, `writ.toml` of a sealed project, and
-  `.writ/**`. Denies Bash commands that run `writ seal` or `ssh-keygen -Y sign`, or that obviously write
+  sealed contracts (paths listed in `writ.lock`), `writ.lock`, `writ.toml` of a sealed project,
+  `.writ/**`, `.venv/**`, and the installed copy of these hooks. Denies Bash commands that run `writ seal` or `ssh-keygen -Y sign`, or that obviously write
   to those paths: redirects, `tee`, `sed -i`, `mv`/`cp`/`rm`/`ln`/`dd`, `git checkout|restore|rm` of them,
   and inline or just-written scripts that name them next to a write.
-- **Stop hook** (`hooks/stop_verify.py`): runs `writ verify --json` and blocks the agent from finishing
-  while it fails, with the failing codes and calls as the reason. It does nothing when
-  `stop_hook_active` is true, so it cannot loop.
+- **Stop hook** (`hooks/stop_verify.py`): runs `writ verify --ci --json`, the same checks CI runs
+  (fresh seed, sandbox, case floor, clean seal), and blocks the agent from finishing while it fails,
+  with the failing codes and calls as the reason. It blocks up to three times per session (a count
+  that survives `stop_hook_active` and resets on a pass), then lets the agent finish and prints
+  "writ verify --ci is STILL FAILING" for the human. It finds the project from `CLAUDE_PROJECT_DIR`.
 - **MCP server** (`.mcp.json`): registers `writ mcp`.
 
 ## Install
@@ -35,13 +37,15 @@ Read from the environment that launches Claude Code:
 |---|---|
 | `WRIT_SEALED_EDIT=ask` | Edits to sealed contracts through the Edit/Write tools prompt the human instead of being denied, so the agent can propose a contract change that the human approves in the UI. The contract then reports `E_SEAL_CHANGED` until the human runs `writ seal`. `writ.lock`, `writ.toml`, `.writ/`, and Bash writes stay denied. |
 | `WRIT_STOP_VERIFY=0` | Turn the Stop hook off. |
+| `WRIT_STOP_MAX_BLOCKS=<n>` | How many times the Stop hook blocks per session before it lets the agent finish (default 3). |
 | `WRIT_STOP_TIMEOUT=<seconds>` | Time limit for `writ verify` in the Stop hook (default 600). |
 
 ## What this is not
 
 The hooks stop an agent that is trying to do the right thing from doing the wrong thing by accident.
 They do not stop one that is trying to get around them: any string matcher can be bypassed by code the
-agent writes and runs. The boundary is CI checking `writ.lock`'s SSH signature against an
+agent writes and runs, and an agent can finish with failing code by stopping until the Stop hook's
+bound runs out (the human then sees the warning). The boundary is CI checking `writ.lock`'s SSH signature against an
 `allowed_signers` file the agent cannot change. See `docs/trust.md`.
 
 ## Tests

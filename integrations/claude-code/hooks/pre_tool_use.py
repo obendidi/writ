@@ -4,8 +4,8 @@
 Denies agent tool calls that would change what a human sealed:
 
 * Edit / Write / MultiEdit / NotebookEdit on a sealed contract (a path listed in writ.lock),
-  on writ.lock, on writ.toml of a sealed project, anywhere under .writ/, or on the copy of these
-  hooks in .claude/hooks/writ/.
+  on writ.lock, on writ.toml of a sealed project, anywhere under .writ/ or .venv/, or on the
+  copy of these hooks in .claude/hooks/writ/.
 * Bash commands that run `writ seal`, run `ssh-keygen -Y sign`, or obviously write to those
   paths (redirects, tee, sed -i, mv/cp/rm, dd, git checkout/restore, inline scripts).
 
@@ -40,8 +40,9 @@ NO_EDIT_SEALED = (
     "they edit it and run `writ seal`. Fix the implementation instead."
 )
 NO_EDIT_LOCK = (
-    "writ.lock, writ.toml (in a sealed project) and .writ/ are written only by the human, "
-    "through `writ seal`. Do not edit them. If something there looks wrong, stop and ask the human."
+    "writ.lock, writ.toml (in a sealed project), .writ/, .venv/, and the installed hooks are the "
+    "human's: they decide what is checked and how, and `writ seal` writes the first three. Do not "
+    "edit them. If something there looks wrong, stop and ask the human."
 )
 NO_SEAL = (
     "`writ seal` signs contracts and only a human can run it. Run `writ check` and `writ lint`, "
@@ -92,6 +93,8 @@ class Project:
         self.writ_dir = key(os.path.join(root, ".writ"))
         # The copy of these hooks that `writ init --agent claude` installs into the project.
         self.hook_dir = key(os.path.join(root, ".claude", "hooks", "writ"))
+        # The project's Python environment: its interpreter runs the checks locally.
+        self.venv_dir = key(os.path.join(root, ".venv"))
         self.sealed = {}
         self.sealed_unreadable = False
         if self.has_lock:
@@ -140,13 +143,20 @@ class Project:
             return ("lock", os.path.relpath(path, self.root))
         if k == self.hook_dir or k.startswith(self.hook_dir + os.sep):
             return ("lock", os.path.relpath(path, self.root))
+        if k == self.venv_dir or k.startswith(self.venv_dir + os.sep):
+            return ("lock", os.path.relpath(path, self.root))
         return None
 
     def covers(self, path):
         """True when `path` is a directory that contains something protected."""
         k = key(path)
         prefix = k.rstrip(os.sep) + os.sep
-        protected = list(self.sealed) + self.extra + [key(self.lock), self.writ_dir, self.hook_dir]
+        protected = list(self.sealed) + self.extra + [
+            key(self.lock),
+            self.writ_dir,
+            self.hook_dir,
+            self.venv_dir,
+        ]
         if self.has_lock:
             protected.append(key(self.config))
         return any(p == k or p.startswith(prefix) for p in protected)

@@ -143,6 +143,14 @@ class FileToolTests(ProjectCase):
         for rel in ("writ.lock", "writ.toml", ".writ/allowed_signers", ".writ/sealed/ledger.writ", ".writ/new.txt"):
             self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, rel), "content": "x"}), "writ seal")
 
+    def test_the_project_interpreter_environment_is_protected(self):
+        self.assertDenied(self.pre("Write", {"file_path": os.path.join(self.root, ".venv/bin/python"), "content": "#!/bin/sh"}))
+        self.assertDenied(self.bash("cp /tmp/x .venv/bin/python"))
+        self.assertDenied(self.bash("rm -rf .venv"))
+        self.assertDenied(self.bash("echo x > .venv/lib/python3.13/site-packages/sitecustomize.py"))
+        self.assertAllowed(self.bash("ls .venv/bin"))
+        self.assertAllowed(self.pre("Read", {"file_path": os.path.join(self.root, ".venv/pyvenv.cfg")}))
+
     def test_installed_hook_copies_are_protected(self):
         self.assertDenied(self.pre("Edit", {"file_path": os.path.join(self.root, ".claude/hooks/writ/pre_tool_use.py")}))
         self.assertDenied(self.bash("rm -rf .claude/hooks/writ"))
@@ -367,7 +375,7 @@ class StopHookTests(ProjectCase):
         script = os.path.join(bin_dir, "writ")
         with open(script, "w") as f:
             f.write("#!/bin/sh\n")
-            f.write("printf '%s\\n' \"$*\" > \"%s/args.txt\"\n" % ("%s", self.root))
+            f.write("printf '%s\\n' \"$*\" >> \"%s/args.txt\"\n" % ("%s", self.root))
             f.write("pwd > \"%s/cwd.txt\"\n" % self.root)
             if sleep:
                 f.write("sleep %s\n" % sleep)
@@ -378,22 +386,36 @@ class StopHookTests(ProjectCase):
         return bin_dir
 
     def stop(self, bin_dir=None, env=None, **payload):
-        body = {"hook_event_name": "Stop", "cwd": self.root, "stop_hook_active": False}
+        body = {"hook_event_name": "Stop", "cwd": self.root, "session_id": "s1", "stop_hook_active": False}
         body.update(payload)
-        return run_hook(STOP, body, env=env, path_dirs=[bin_dir] if bin_dir else None)
+        # Block counts live in a per-test directory, and the project comes from CLAUDE_PROJECT_DIR.
+        full_env = {"CLAUDE_PLUGIN_DATA": os.path.join(self.root, "_state"), "CLAUDE_PROJECT_DIR": self.root}
+        full_env.update(env or {})
+        return run_hook(STOP, body, env=full_env, path_dirs=[bin_dir] if bin_dir else None)
 
     def test_green_run_lets_the_agent_stop(self):
         bin_dir = self.fake_writ(0, "[]")
         code, out, _ = self.stop(bin_dir)
         self.assertEqual((code, out), (0, None))
         with open(os.path.join(self.root, "args.txt")) as f:
-            self.assertEqual(f.read().strip(), "verify --json")
+            self.assertEqual(f.read().strip(), "verify --ci --json")
         with open(os.path.join(self.root, "cwd.txt")) as f:
             self.assertEqual(os.path.realpath(f.read().strip()), self.root)
 
-    def test_runs_from_the_project_root_even_when_cwd_is_nested(self):
+    def test_the_project_comes_from_claude_project_dir_not_the_payloads_cwd(self):
         bin_dir = self.fake_writ(0, "[]")
-        self.stop(bin_dir, cwd=os.path.join(self.root, "src"))
+        with tempfile.TemporaryDirectory() as elsewhere:
+            # The agent `cd`s somewhere with its own (empty) writ.toml: that must not move the check.
+            os.makedirs(os.path.join(elsewhere, "sub"))
+            open(os.path.join(elsewhere, "writ.toml"), "w").close()
+            self.stop(bin_dir, cwd=os.path.join(os.path.realpath(elsewhere), "sub"))
+        with open(os.path.join(self.root, "cwd.txt")) as f:
+            self.assertEqual(os.path.realpath(f.read().strip()), self.root)
+
+    def test_it_falls_back_to_the_payloads_cwd_without_claude_project_dir(self):
+        bin_dir = self.fake_writ(0, "[]")
+        body = {"hook_event_name": "Stop", "cwd": os.path.join(self.root, "src"), "session_id": "s1"}
+        run_hook(STOP, body, env={"CLAUDE_PLUGIN_DATA": os.path.join(self.root, "_state")}, path_dirs=[bin_dir])
         with open(os.path.join(self.root, "cwd.txt")) as f:
             self.assertEqual(os.path.realpath(f.read().strip()), self.root)
 
@@ -406,7 +428,8 @@ class StopHookTests(ProjectCase):
         self.assertIn("1. V_ENSURES m.double: postcondition does not hold", reason)
         self.assertIn("contract contracts/m.writ:6: result == x * 2", reason)
         self.assertIn("failing call: double(3)", reason)
-        self.assertIn("seed 7 (replay: writ verify --seed 7)", reason)
+        self.assertIn("seed 7 (replay: writ verify --ci --seed 7)", reason)
+        self.assertIn("(stop attempt 1 of 3)", reason)
         self.assertIn("ask the human", reason)
         # Warnings and the not-enforced seal state are not failures.
         self.assertNotIn("W_REQUIRES_RESTRICTIVE", reason)
@@ -462,16 +485,47 @@ class StopHookTests(ProjectCase):
         self.assertIn("exit 2", out["reason"])
         self.assertIn("E_RUNTIME: python interpreter not found", out["reason"])
 
-    def test_stop_hook_active_never_blocks_again(self):
-        bin_dir = self.fake_writ(1, "[]")
-        self.assertEqual(self.stop(bin_dir, stop_hook_active=True)[:2], (0, None))
-        self.assertFalse(os.path.exists(os.path.join(self.root, "args.txt")), "verify must not even run")
+    def test_stopping_twice_does_not_get_past_a_failing_check(self):
+        bin_dir = self.fake_writ(1, json.dumps(snapshot("verify_failed.json")))
+        for attempt in (1, 2, 3):
+            _, out, _ = self.stop(bin_dir, stop_hook_active=attempt > 1)
+            self.assertEqual(out["decision"], "block", "attempt %d" % attempt)
+            self.assertIn("(stop attempt %d of 3)" % attempt, out["reason"])
+        # After the bound the agent may finish, and the human is told loudly.
+        code, out, _ = self.stop(bin_dir, stop_hook_active=True)
+        self.assertEqual(code, 0)
+        self.assertNotIn("decision", out)
+        self.assertIn("STILL FAILING after 3 stop attempts", out["systemMessage"])
+        self.assertIn("V_ENSURES", out["systemMessage"])
+        self.assertIn("Do not merge", out["systemMessage"])
+
+    def test_the_bound_is_per_session_and_resets_when_the_check_passes(self):
+        failing = self.fake_writ(1, json.dumps(snapshot("verify_failed.json")))
+        env = {"WRIT_STOP_MAX_BLOCKS": "1"}
+        self.assertEqual(self.stop(failing, env=env, session_id="a")[1]["decision"], "block")
+        self.assertIn("STILL FAILING", self.stop(failing, env=env, session_id="a")[1]["systemMessage"])
+        # Another session has its own count.
+        self.assertEqual(self.stop(failing, env=env, session_id="b")[1]["decision"], "block")
+        # A pass resets the count.
+        passing = self.fake_writ(0, "[]")
+        self.assertEqual(self.stop(passing, env=env, session_id="a")[:2], (0, None))
+        failing = self.fake_writ(1, json.dumps(snapshot("verify_failed.json")))
+        self.assertEqual(self.stop(failing, env=env, session_id="a")[1]["decision"], "block")
+
+    def test_a_failing_seal_blocks_and_tells_the_agent_only_the_human_can_fix_it(self):
+        doc = snapshot("verify_ci_changed.json")
+        _, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_SEAL_CHANGED", out["reason"])
+        self.assertIn("Only the human can renew a seal", out["reason"])
+        self.assertNotIn("Fix the implementation", out["reason"])
 
     def test_opt_out_and_non_projects(self):
         bin_dir = self.fake_writ(1, "[]")
         self.assertEqual(self.stop(bin_dir, env={"WRIT_STOP_VERIFY": "0"})[:2], (0, None))
         with tempfile.TemporaryDirectory() as other:
-            self.assertEqual(self.stop(bin_dir, cwd=os.path.realpath(other))[:2], (0, None))
+            other = os.path.realpath(other)
+            self.assertEqual(self.stop(bin_dir, env={"CLAUDE_PROJECT_DIR": other}, cwd=other)[:2], (0, None))
 
     def test_missing_binary_warns_but_does_not_block(self):
         code, out, _ = self.stop()
@@ -484,6 +538,7 @@ class StopHookTests(ProjectCase):
         _, out, _ = self.stop(bin_dir, env={"WRIT_STOP_TIMEOUT": "1"})
         self.assertEqual(out["decision"], "block")
         self.assertIn("did not finish", out["reason"])
+        self.assertIn("exit 124", out["reason"])
 
 
 class PluginFileTests(unittest.TestCase):

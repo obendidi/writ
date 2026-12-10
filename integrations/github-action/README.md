@@ -9,8 +9,9 @@ contract diff and the results to the job summary.
    sets up `uv` and Node, and installs `writ` from a pinned commit or tag with `cargo install --locked`.
 2. **Takes `allowed_signers` from the base branch** on pull requests, replacing the pull request's copy
    in the checkout. A change cannot approve its own signer. It also fails if `writ.toml` points
-   `allowed_signers` somewhere other than the path this action trusts.
-3. Runs `writ verify --ci --json`: every contract must match `writ.lock`, the lock's SSH signature must
+   `allowed_signers` somewhere other than the path this action trusts, or if its `[writ] project` id differs
+   from the base branch's (a lock copied from another project).
+3. Runs `writ verify --ci --json` (it uses only the writ-managed Python environment, never a committed `.venv`): every contract must match `writ.lock`, the lock's SSH signature must
    verify against `allowed_signers` (`E_SEAL_CHANGED`, `E_SEAL_MISSING`, `E_SEAL_UNSEALED`,
    `E_SEAL_SIGNATURE`), and the implementations run under a fresh seed inside the OS sandbox. The seed
    is in the output so a failure can be replayed.
@@ -47,7 +48,8 @@ endings reports `E_SEAL_CHANGED`.
 The action reports; the repository settings enforce.
 
 1. Put [`CODEOWNERS.example`](CODEOWNERS.example) at `.github/CODEOWNERS` with your approvers. It covers
-   `*.writ`, `writ.lock`, `writ.toml`, `.writ/`, the workflow file, and CODEOWNERS itself.
+   `*.writ`, `writ.lock`, `writ.toml`, `.writ/`, `.venv/`, `.claude/` (the installed agent hooks), the
+   workflow file, and CODEOWNERS itself.
 2. Branch protection (or a ruleset) on the default branch: require pull requests, **require review from
    Code Owners**, require the `writ` status check, dismiss stale approvals on new commits, include
    administrators, and block force pushes.
