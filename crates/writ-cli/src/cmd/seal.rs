@@ -5,14 +5,15 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 use writ_seal::{
-    Code, ContractFile, HumanApproval, SealOptions, SealPlan, SigningKey, allowed_signers_line,
-    plan_seal, public_key, resolve_principal, resolve_signing_key, seal as seal_contracts,
+    Code, ContractFile, HumanApproval, SealOptions, SealPlan, SigningKey, add_project_id,
+    allowed_signers_line, new_project_id, plan_seal, public_key, read_project_id,
+    resolve_principal, resolve_signing_key, seal as seal_contracts,
 };
 
 use super::Ctx;
 use super::check::print_diagnostics;
 use super::lint::{ModuleLint, lint_modules};
-use super::project::{Launcher, RuntimeArgs, WRIT_VERSION, load_project};
+use super::project::{Launcher, RuntimeArgs, WRIT_VERSION, load_project, sanitize};
 
 #[derive(clap::Args, Clone, Debug, Default)]
 pub struct Args {
@@ -61,6 +62,7 @@ pub fn execute(
     };
     let root = loaded.config.root.clone();
     if loaded.diagnostics.iter().any(|d| d.is_error()) {
+        // Includes contracts that sit where the checker does not look.
         print_diagnostics(ctx, &loaded.diagnostics);
         let _ = writeln!(
             out,
@@ -78,6 +80,24 @@ pub fn execute(
         return 1;
     }
 
+    // A seal is bound to a project id, which becomes part of the signed settings file. The first
+    // seal of a project adds one.
+    if read_project_id(&root).is_none() {
+        let id = new_project_id();
+        match add_project_id(&root, &id) {
+            Ok(_) => {
+                let _ = writeln!(
+                    out,
+                    "Added `project = \"{id}\"` to writ.toml: the seal is bound to this project, so a writ.lock from another one will not verify here."
+                );
+            }
+            Err(e) => {
+                let _ = writeln!(out, "{e}");
+                return 2;
+            }
+        }
+    }
+
     let plan = match plan_seal(&root, &files, &loaded.config.allowed_signers) {
         Ok(p) => p,
         Err(e) => {
@@ -87,7 +107,7 @@ pub fn execute(
     };
     show_plan(out, &plan);
     for w in &plan.warnings {
-        let _ = writeln!(out, "warning: {w}");
+        let _ = writeln!(out, "warning: {}", sanitize(w));
     }
 
     // Weak contracts are worth knowing about before approving them.
@@ -187,39 +207,70 @@ pub fn execute(
 
 fn show_plan(out: &mut dyn Write, plan: &SealPlan) {
     let _ = writeln!(out, "Contracts to seal:");
+    let _ = writeln!(
+        out,
+        "  {:<10} {}  {}",
+        format!("{:?}", plan.config.status).to_lowercase(),
+        plan.config.path,
+        &plan.config.sha256[..12]
+    );
     for c in &plan.contracts {
         let _ = writeln!(
             out,
             "  {:<10} {}  {}",
             format!("{:?}", c.status).to_lowercase(),
-            c.path,
+            sanitize(&c.path),
             &c.sha256[..12]
         );
     }
     for r in &plan.removed {
-        let _ = writeln!(out, "  removed    {}  (was {})", r.path, &r.sha256[..12]);
+        let _ = writeln!(
+            out,
+            "  removed    {}  (was {})",
+            sanitize(&r.path),
+            &r.sha256[..12]
+        );
     }
     let diffs = plan.render_diffs();
     if !diffs.is_empty() {
-        let _ = writeln!(out, "\nChanges since the last seal:\n{diffs}");
+        let _ = writeln!(out, "\nChanges since the last seal:\n{}", sanitize(&diffs));
     }
-    for c in plan.contracts.iter().filter(|c| c.baseline_unavailable) {
-        let _ = writeln!(
-            out,
-            "note: no sealed copy of {} to diff against; use `git diff` against the last commit that sealed it",
-            c.path
-        );
+    for (path, unavailable) in
+        std::iter::once((&plan.config.path, plan.config.baseline_unavailable)).chain(
+            plan.contracts
+                .iter()
+                .map(|c| (&c.path, c.baseline_unavailable)),
+        )
+    {
+        if unavailable {
+            let _ = writeln!(
+                out,
+                "note: no sealed copy of {} to diff against; use `git diff` against the last commit that sealed it",
+                sanitize(path)
+            );
+        }
     }
 }
 
 fn show_lint(out: &mut dyn Write, results: &[ModuleLint]) {
     for r in results {
         if let Some(f) = &r.failure {
-            let _ = writeln!(out, "lint skipped for {}: {}", r.module, f.message);
+            let _ = writeln!(
+                out,
+                "lint skipped for {}: {}",
+                sanitize(&r.module),
+                sanitize(&f.message)
+            );
             continue;
         }
         for (name, message) in r.weak() {
-            let _ = writeln!(out, "WEAK {}.{name}: {message}", r.module);
+            let _ = writeln!(
+                out,
+                "WEAK {}.{}: {}",
+                sanitize(&r.module),
+                sanitize(&name),
+                sanitize(&message)
+            );
         }
     }
     let weak: usize = results.iter().map(|r| r.weak().len()).sum();

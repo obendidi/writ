@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 use super::Ctx;
 use super::project::{
     Lang, Launcher, Loaded, RunFailure, RunFlags, RuntimeArgs, WRIT_VERSION, load_project,
-    rel_to_root, select,
+    rel_to_root, sanitize, select,
 };
-use super::verify::Outcome;
+use super::verify::{Outcome, display_doc};
 
 #[derive(clap::Args, Clone, Debug, Default)]
 pub struct Args {
@@ -112,7 +112,7 @@ pub fn run(ctx: &Ctx, args: Args) -> u8 {
             serde_json::to_string_pretty(&outcome.json).unwrap_or_default()
         );
     } else {
-        print!("{}", outcome.text);
+        print!("{}", sanitize(&outcome.text));
     }
     outcome.exit
 }
@@ -148,11 +148,7 @@ pub fn execute(ctx: &Ctx, args: &Args) -> Outcome {
         Ok(s) => s,
         Err(d) => return fail(vec![d], 2),
     };
-    if selection
-        .modules
-        .iter()
-        .any(|m| !loaded.project.is_clean(m))
-    {
+    if loaded.blocked(&selection.modules) {
         return fail(loaded.diagnostics.clone(), 1);
     }
     let mut launcher = match Launcher::new(&args.runtime, &loaded.config, false) {
@@ -200,6 +196,13 @@ pub fn execute(ctx: &Ctx, args: &Args) -> Outcome {
 }
 
 fn render_module(r: &ModuleLint) -> String {
+    let r = &ModuleLint {
+        module: r.module.clone(),
+        file: r.file.clone(),
+        lint: r.lint.as_ref().map(display_doc),
+        errors: r.errors.iter().map(display_doc).collect(),
+        failure: r.failure.clone(),
+    };
     let mut out = String::new();
     if let Some(f) = &r.failure {
         out.push_str(&format!(

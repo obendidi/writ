@@ -17,6 +17,7 @@
               "discarded": 0,
               "duration_ms": 3,
               "name": "double",
+              "returned": 200,
               "status": "pass",
               "violations": [],
               "warnings": []
@@ -24,7 +25,16 @@
           ],
           "impl": "src/m.ts",
           "lang": "typescript",
-          "laws": [],
+          "laws": [
+            {
+              "cases": 200,
+              "discarded": 0,
+              "name": "double_is_even",
+              "status": "pass",
+              "violations": [],
+              "warnings": []
+            }
+          ],
           "overridden": false,
           "runtime": {
             "engine": "fake",
@@ -43,6 +53,12 @@
   "ok": false,
   "seal": {
     "clean": false,
+    "config": {
+      "current_sha256": "bd067fd9dd370eab54b007773294bd7bd667d64679e3f06ec89c75e0db4267fa",
+      "path": "writ.toml",
+      "sealed_sha256": "bd067fd9dd370eab54b007773294bd7bd667d64679e3f06ec89c75e0db4267fa",
+      "state": "sealed"
+    },
     "contracts": [
       {
         "current_sha256": "<sha256>",
@@ -62,6 +78,7 @@
       }
     ],
     "enforced": true,
+    "project": "orchestration-test-0001",
     "signature": "valid",
     "signer": "alice@example.com",
     "timestamp": "<timestamp>"
@@ -74,8 +91,8 @@
     "errors": 0,
     "failed": 0,
     "functions": 1,
-    "laws": 0,
-    "passed": 1,
+    "laws": 1,
+    "passed": 2,
     "runs": 1,
     "violations": 0,
     "warnings": 0

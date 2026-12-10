@@ -12,7 +12,7 @@ use writ_syntax::diag::{Diagnostic, nearest};
 
 use super::Ctx;
 use super::check::print_diagnostics;
-use super::project::load_project;
+use super::project::{load_project, sanitize};
 
 #[derive(clap::Args, Clone, Debug)]
 pub struct Args {
@@ -61,7 +61,7 @@ pub fn run(ctx: &Ctx, args: Args) -> u8 {
         let doc = serde_json::json!({"module": args.module, "markdown": text});
         println!("{}", serde_json::to_string_pretty(&doc).unwrap_or_default());
     } else {
-        print!("{text}");
+        print!("{}", sanitize(&text));
     }
     0
 }

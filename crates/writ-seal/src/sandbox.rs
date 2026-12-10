@@ -403,7 +403,13 @@ pub fn linux_launch(
 pub fn node_permission_flags(policy: &SandboxPolicy) -> Vec<String> {
     // `--allow-worker`: the Node runtime runs the implementation in a worker thread. Node warns that
     // this flag can invalidate the permission model, so the OS sandbox stays the boundary.
-    let mut flags = vec!["--permission".to_string(), "--allow-worker".to_string()];
+    // `--allow-child-process`: the runtime starts the subject process that runs the implementation.
+    // The OS sandbox then limits what can be executed to the node binary.
+    let mut flags = vec![
+        "--permission".to_string(),
+        "--allow-worker".to_string(),
+        "--allow-child-process".to_string(),
+    ];
     for dir in std::iter::once(&policy.scratch_dir).chain(policy.read_dirs.iter()) {
         flags.push(format!("--allow-fs-read={}", dir.display()));
     }
@@ -708,13 +714,13 @@ mod tests {
             [
                 "--permission",
                 "--allow-worker",
+                "--allow-child-process",
                 "--allow-fs-read=/private/tmp/writ-scratch",
                 "--allow-fs-read=/work/project",
                 "--allow-fs-read=/opt/venv",
             ]
         );
         assert!(flags.iter().all(|f| !f.starts_with("--allow-fs-write")
-            && f != "--allow-child-process"
             && f != "--allow-net"
             && f != "--allow-addons"));
         let cmd = strings(&node_command(

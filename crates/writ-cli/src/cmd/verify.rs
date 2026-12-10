@@ -14,7 +14,7 @@ use writ_syntax::diag::{Diagnostic, Severity};
 use super::Ctx;
 use super::project::{
     Lang, Launcher, Loaded, RunFailure, RunFlags, RuntimeArgs, WRIT_VERSION, fresh_seed,
-    load_project, rel_to_root, select,
+    load_project, one_line, rel_to_root, sanitize, select,
 };
 
 /// `--ci` refuses fewer generated cases than this per function and law.
@@ -63,7 +63,7 @@ pub fn run(ctx: &Ctx, args: Args) -> u8 {
             serde_json::to_string_pretty(&outcome.json).unwrap_or_default()
         );
     } else {
-        print!("{}", outcome.text);
+        print!("{}", sanitize(&outcome.text));
     }
     outcome.exit
 }
@@ -88,9 +88,20 @@ pub fn execute(ctx: &Ctx, args: &Args) -> Outcome {
         Ok(s) => s,
         Err(d) => return early(args, vec![d], 2, started, None),
     };
-    if selection.modules.iter().any(|m| !project.is_clean(m)) {
-        return early(args, diagnostics, 1, started, Some(&config.root));
+    let loaded_for_check = Loaded {
+        config,
+        project,
+        diagnostics,
+    };
+    if loaded_for_check.blocked(&selection.modules) {
+        let root = loaded_for_check.config.root.clone();
+        return early(args, loaded_for_check.diagnostics, 1, started, Some(&root));
     }
+    let Loaded {
+        config,
+        project,
+        diagnostics,
+    } = loaded_for_check;
 
     let cases = args.cases.unwrap_or(config.cases);
     let timeout_ms = args.timeout_ms.unwrap_or(config.timeout_ms);
@@ -209,15 +220,20 @@ pub fn execute(ctx: &Ctx, args: &Args) -> Outcome {
                 only: only.clone(),
                 max_per_fn: None,
             };
+            let expect = Expect {
+                module,
+                lang,
+                seed,
+                cases,
+                ci: args.ci,
+                fns: wanted(&project.functions(module), &only),
+                laws: wanted(&project.laws(module), &only),
+                ir: &ir,
+            };
             let run = match launcher.run(lang, "verify", &ir, &flags) {
-                Ok(report) => finish_run(
-                    report,
-                    module,
-                    &file,
-                    lang,
-                    &impl_display,
-                    impl_path.is_some(),
-                ),
+                Ok(report) => {
+                    finish_run(report, &expect, &file, &impl_display, impl_path.is_some())
+                }
                 Err(failure) => failed_run(failure, lang, &impl_display),
             };
             totals.add_run(&run);
@@ -261,7 +277,7 @@ pub fn execute(ctx: &Ctx, args: &Args) -> Outcome {
         "diagnostics": diags,
         "notes": launcher.notes,
     });
-    let text = render_text(&json);
+    let text = render_text(&display_doc(&json));
     Outcome { json, exit, text }
 }
 
@@ -288,7 +304,7 @@ fn early(
         "diagnostics": diagnostics,
         "notes": [],
     });
-    let text = render_text(&json);
+    let text = render_text(&display_doc(&json));
     Outcome { json, exit, text }
 }
 
@@ -390,6 +406,8 @@ fn seal_json(report: &SealReport, enforced: bool) -> Value {
         },
         "signer": report.lock.as_ref().map(|l| l.signer.clone()),
         "timestamp": report.lock.as_ref().map(|l| l.timestamp.clone()),
+        "project": report.lock.as_ref().map(|l| l.project.clone()),
+        "config": report.config,
         "contracts": report.contracts,
         "diagnostics": report.diagnostics,
     })
@@ -398,15 +416,38 @@ fn seal_json(report: &SealReport, enforced: bool) -> Value {
 // ---------------------------------------------------------------------------------------------
 // Building the per-run JSON
 
-/// Add contract context to a runtime report: file, line, language, kind on every violation.
+/// The names the report must list: every function or law of the module, or just the ones asked
+/// for.
+fn wanted(all: &[String], only: &[String]) -> Vec<String> {
+    all.iter()
+        .filter(|n| only.is_empty() || only.contains(n))
+        .cloned()
+        .collect()
+}
+
+/// What the CLI knows about a run, to hold the runtime's report against.
+struct Expect<'a> {
+    module: &'a str,
+    lang: Lang,
+    seed: u64,
+    cases: u32,
+    ci: bool,
+    fns: Vec<String>,
+    laws: Vec<String>,
+    ir: &'a Value,
+}
+
+/// Add contract context to a runtime report (file, line, language, kind on every violation),
+/// and hold it against the contract: a report is only as good as what it covers.
 fn finish_run(
     mut report: Value,
-    module: &str,
+    expect: &Expect,
     file: &str,
-    lang: Lang,
     impl_display: &str,
     overridden: bool,
 ) -> Value {
+    let problems = validate_report(&report, expect);
+    let (module, lang) = (expect.module, expect.lang);
     for (key, kind) in [("functions", "function"), ("laws", "law")] {
         let Some(entries) = report.get_mut(key).and_then(Value::as_array_mut) else {
             continue;
@@ -436,6 +477,12 @@ fn finish_run(
             }
         }
     }
+    let mut errors = report
+        .get("errors")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    errors.extend(problems);
     json!({
         "lang": lang.as_str(),
         "impl": impl_display,
@@ -444,9 +491,229 @@ fn finish_run(
         "seed": report.get("seed").cloned().unwrap_or(Value::Null),
         "functions": report.get("functions").cloned().unwrap_or(json!([])),
         "laws": report.get("laws").cloned().unwrap_or(json!([])),
-        "errors": report.get("errors").cloned().unwrap_or(json!([])),
+        "errors": errors,
         "failure": Value::Null,
     })
+}
+
+fn problem(code: &str, message: String) -> Value {
+    json!({"code": code, "message": message})
+}
+
+/// `E_REPORT_*` problems with a runtime's report. A report that does not cover the contract, did
+/// not run the requested number of cases, or never evaluated a postcondition is an error, never
+/// a pass.
+fn validate_report(report: &Value, e: &Expect) -> Vec<Value> {
+    let mut out = Vec::new();
+    let as_str = |v: &Value| v.as_str().map(str::to_string);
+    if as_str(&report["contract"]).as_deref() != Some(e.module) {
+        out.push(problem(
+            "E_REPORT_MISMATCH",
+            format!(
+                "the report is for contract {:?}, not `{}`",
+                report["contract"], e.module
+            ),
+        ));
+    }
+    if as_str(&report["command"]).as_deref() != Some("verify") {
+        out.push(problem(
+            "E_REPORT_MISMATCH",
+            format!(
+                "the report is for command {:?}, not `verify`",
+                report["command"]
+            ),
+        ));
+    }
+    if report["seed"].as_u64() != Some(e.seed) {
+        out.push(problem(
+            "E_REPORT_MISMATCH",
+            format!(
+                "the report says seed {}, the run used {}",
+                report["seed"], e.seed
+            ),
+        ));
+    }
+    if let Some(lang) = report["runtime"]["lang"].as_str()
+        && lang != e.lang.as_str()
+    {
+        out.push(problem(
+            "E_REPORT_MISMATCH",
+            format!("the {} runtime reports itself as {lang}", e.lang.as_str()),
+        ));
+    }
+    for (key, kind, expected) in [("functions", "function", &e.fns), ("laws", "law", &e.laws)] {
+        let entries: Vec<&Value> = report[key]
+            .as_array()
+            .map(|a| a.iter().collect())
+            .unwrap_or_default();
+        let mut seen: Vec<String> = Vec::new();
+        for entry in &entries {
+            let Some(name) = entry["name"].as_str() else {
+                out.push(problem(
+                    "E_REPORT_INVALID",
+                    format!("a {kind} entry has no name"),
+                ));
+                continue;
+            };
+            if !expected.iter().any(|n| n == name) {
+                out.push(problem(
+                    "E_REPORT_UNKNOWN",
+                    format!("the report lists {kind} `{name}`, which is not in the contract (or was not asked for)"),
+                ));
+                continue;
+            }
+            if seen.iter().any(|n| n == name) {
+                out.push(problem(
+                    "E_REPORT_DUPLICATE",
+                    format!("the report lists {kind} `{name}` more than once"),
+                ));
+                continue;
+            }
+            seen.push(name.to_string());
+            check_entry(&mut out, entry, name, kind, e);
+        }
+        for name in expected {
+            if !seen.contains(name) {
+                out.push(problem(
+                    "E_REPORT_MISSING",
+                    format!(
+                        "the report does not cover {kind} `{name}`; nothing says it was checked"
+                    ),
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn check_entry(out: &mut Vec<Value>, entry: &Value, name: &str, kind: &str, e: &Expect) {
+    let status = entry["status"].as_str().unwrap_or("");
+    if !["pass", "fail", "error"].contains(&status) {
+        out.push(problem(
+            "E_REPORT_INVALID",
+            format!("{kind} `{name}` has status {:?}", entry["status"]),
+        ));
+        return;
+    }
+    let violations = entry["violations"].as_array().map_or(0, Vec::len);
+    if status == "pass" && violations > 0 {
+        out.push(problem(
+            "E_REPORT_INVALID",
+            format!("{kind} `{name}` passes but lists {violations} violation(s)"),
+        ));
+    }
+    if status != "pass" {
+        return;
+    }
+    let (Some(cases), discarded) = (
+        entry["cases"].as_u64(),
+        entry["discarded"].as_u64().unwrap_or(0),
+    ) else {
+        out.push(problem(
+            "E_REPORT_INVALID",
+            format!("{kind} `{name}` has no case count"),
+        ));
+        return;
+    };
+    let all_discarded = cases > 0 && discarded >= cases;
+    let finite =
+        kind == "function" && finite_domain(e.ir, name).is_some_and(|n| n <= u64::from(e.cases));
+    let needed = if finite { 1 } else { u64::from(e.cases) };
+    if cases < needed && !all_discarded {
+        out.push(problem(
+            "E_REPORT_SHORT",
+            format!(
+                "{kind} `{name}` ran {cases} case(s); {needed} were requested{}",
+                if finite {
+                    " (its inputs are finite, so at least one)"
+                } else {
+                    ""
+                }
+            ),
+        ));
+    }
+    if !e.ci {
+        return;
+    }
+    if all_discarded || (kind == "law" && cases > 0 && cases - discarded.min(cases) == 0) {
+        out.push(problem(
+            "E_REPORT_VACUOUS",
+            format!("{kind} `{name}` never ran: every generated case was discarded, so nothing was checked"),
+        ));
+    }
+    if kind == "function" {
+        match entry["returned"].as_u64() {
+            None => out.push(problem(
+                "E_REPORT_FIELD",
+                format!("function `{name}` has no `returned` count, so the CLI cannot tell whether its postconditions were evaluated"),
+            )),
+            Some(r) if r > cases => out.push(problem(
+                "E_REPORT_INVALID",
+                format!("function `{name}` says {r} cases returned normally out of {cases}"),
+            )),
+            Some(0) if has_ensures(e.ir, name) && cases > 0 => out.push(problem(
+                "E_REPORT_NO_RETURN",
+                format!(
+                    "no generated case returned normally from `{name}` (all {cases} raised), so its `ensures` clauses were never evaluated"
+                ),
+            )),
+            _ => {}
+        }
+    }
+}
+
+fn has_ensures(ir: &Value, function: &str) -> bool {
+    ir["fns"][function]["ensures"]
+        .as_array()
+        .is_some_and(|a| !a.is_empty())
+}
+
+/// An upper bound on the distinct argument tuples of `function`, when its parameters are all
+/// finite types (`bool`, `none`, enums without fields, optionals and tuples of those). Refinements
+/// only shrink it. `None` for anything that can be unbounded, including port parameters.
+fn finite_domain(ir: &Value, function: &str) -> Option<u64> {
+    let params = ir["fns"][function]["params"].as_array()?;
+    params
+        .iter()
+        .try_fold(1u64, |acc, p| acc.checked_mul(type_size(ir, &p["ty"], 0)?))
+}
+
+fn type_size(ir: &Value, t: &Value, depth: u32) -> Option<u64> {
+    if depth > 8 {
+        return None;
+    }
+    match t["t"].as_str()? {
+        "named" => {
+            let name = t["name"]["name"].as_str()?;
+            let args = t["args"].as_array().map_or(0, Vec::len);
+            match (name, args) {
+                ("bool", 0) => Some(2),
+                ("none", 0) => Some(1),
+                (n, 0) => {
+                    if let Some(variants) = ir["enums"][n]["variants"].as_array() {
+                        variants
+                            .iter()
+                            .all(|v| v["fields"].as_array().is_none_or(Vec::is_empty))
+                            .then_some(variants.len() as u64)
+                    } else {
+                        let body = &ir["types"][n]["body"];
+                        match body["kind"].as_str()? {
+                            "alias" => type_size(ir, &body["ty"], depth + 1),
+                            _ => None,
+                        }
+                    }
+                }
+                _ => None,
+            }
+        }
+        "optional" => type_size(ir, &t["inner"], depth + 1)?.checked_add(1),
+        "tuple" => t["items"]
+            .as_array()?
+            .iter()
+            .try_fold(1u64, |acc, i| acc.checked_mul(type_size(ir, i, depth + 1)?)),
+        "refined" => type_size(ir, &t["base"], depth + 1),
+        _ => None,
+    }
 }
 
 fn failed_run(failure: RunFailure, lang: Lang, impl_display: &str) -> Value {
@@ -555,6 +822,22 @@ impl Totals {
 
 // ---------------------------------------------------------------------------------------------
 // Human output
+
+/// A copy of a JSON document with every string made safe to print: control and direction
+/// characters escaped, and each line after the first of a multi-line string marked with `    | `,
+/// so a value can never start a line that looks like the CLI's own (a forged "ok" summary).
+pub fn display_doc(v: &Value) -> Value {
+    match v {
+        Value::String(t) => Value::String(sanitize(t).replace('\n', "\n    | ")),
+        Value::Array(a) => Value::Array(a.iter().map(display_doc).collect()),
+        Value::Object(o) => Value::Object(
+            o.iter()
+                .map(|(k, x)| (one_line(k), display_doc(x)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
 
 fn s(v: &Value) -> String {
     match v {

@@ -148,16 +148,94 @@ pub struct Loaded {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// `writ.toml`, then every contract parsed and checked.
+impl Loaded {
+    /// True when `modules` cannot be used: one of them has contract errors, or a contract file
+    /// sits where the checker does not look (`E_CONTRACT_NESTED`).
+    pub fn blocked(&self, modules: &[String]) -> bool {
+        self.diagnostics
+            .iter()
+            .any(|d| d.is_error() && d.code == NESTED_CODE)
+            || modules.iter().any(|m| !self.project.is_clean(m))
+    }
+}
+
+pub const NESTED_CODE: &str = "E_CONTRACT_NESTED";
+
+/// `writ.toml`, then every contract parsed and checked. Contracts live directly in the contracts
+/// directory; a `.writ` file below it would be ignored by the checker, so it is an error here
+/// rather than a contract that silently is not verified or sealed.
 #[allow(clippy::result_large_err)]
 pub fn load_project(ctx: &Ctx) -> Result<Loaded, Diagnostic> {
     let config = check::load(ctx, None)?;
-    let (project, diagnostics) = writ_check::check_project(&config);
+    let (project, mut diagnostics) = writ_check::check_project(&config);
+    diagnostics.extend(nested_contracts(&config, &project));
     Ok(Loaded {
         config,
         project,
         diagnostics,
     })
+}
+
+/// `.writ` files below the contracts directory that the checker did not load.
+pub fn nested_contracts(config: &Config, project: &Project) -> Vec<Diagnostic> {
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = fs::metadata(&path) else {
+                continue;
+            };
+            if meta.is_dir() {
+                if depth < 8 {
+                    walk(&path, depth + 1, out);
+                }
+            } else if depth > 0 && path.extension().is_some_and(|e| e == "writ") {
+                out.push(path);
+            }
+        }
+    }
+    let loaded: Vec<PathBuf> = project
+        .modules()
+        .iter()
+        .filter_map(|m| project.source_path(m))
+        .filter_map(|p| fs::canonicalize(p).ok())
+        .collect();
+    let mut found = Vec::new();
+    walk(&config.contracts_dir, 0, &mut found);
+    found.sort();
+    found
+        .into_iter()
+        .filter(|p| fs::canonicalize(p).is_ok_and(|c| !loaded.contains(&c)))
+        .map(|p| {
+            let shown = rel_to_root(&config.root, &p);
+            Diagnostic::global(
+                NESTED_CODE,
+                &p.display().to_string(),
+                format!(
+                    "{shown} is below the contracts directory, where contracts are not loaded, checked, verified, or sealed"
+                ),
+            )
+            .with_fix(format!(
+                "move it to {}/{} (contracts sit directly in the contracts directory)",
+                rel_to_root(&config.root, &config.contracts_dir),
+                p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            ))
+        })
+        .collect()
+}
+
+/// Escape control, zero-width, and direction-changing characters in text for a terminal. Keeps
+/// `\n` and `\t`: use it on a finished block of output.
+pub fn sanitize(text: &str) -> String {
+    writ_seal::escape_control(text, true)
+}
+
+/// The same for one value inside a line (a message, a call, a path): newlines are escaped too, so
+/// a value cannot start a line of its own.
+pub fn one_line(text: &str) -> String {
+    writ_seal::escape_control(text, false)
 }
 
 /// Which modules, and which functions or laws inside them, a command acts on.
@@ -410,6 +488,9 @@ pub struct ProcOutput {
 
 const TAIL: usize = 8 * 1024;
 const MAX_RESULT: u64 = 256 * 1024 * 1024;
+/// How long to wait for the output pipes to drain once the runtime and everything it started are
+/// gone. A process that escaped and still holds a pipe cannot stretch a run past this.
+const DRAIN_GRACE: Duration = Duration::from_millis(1500);
 
 unsafe extern "C" {
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
@@ -427,15 +508,136 @@ fn tail_of(bytes: &[u8]) -> String {
     String::from_utf8_lossy(&bytes[start..]).into_owned()
 }
 
+/// Open descriptor numbers above 2, from the directory the OS provides for them.
+fn open_fds() -> Vec<i32> {
+    for dir in ["/dev/fd", "/proc/self/fd"] {
+        if let Ok(entries) = fs::read_dir(dir) {
+            let fds: Vec<i32> = entries
+                .flatten()
+                .filter_map(|e| e.file_name().to_str()?.parse().ok())
+                .filter(|fd| *fd > 2)
+                .collect();
+            if !fds.is_empty() {
+                return fds;
+            }
+        }
+    }
+    (3..65_536).collect()
+}
+
+/// A thread that reads a pipe into a buffer the caller can read at any time, so a descendant that
+/// keeps the pipe open cannot make the caller wait.
+struct Drain {
+    buf: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    handle: std::thread::JoinHandle<()>,
+}
+
+impl Drain {
+    fn start(mut stream: impl Read + Send + 'static) -> Drain {
+        let buf = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = buf.clone();
+        let handle = std::thread::spawn(move || {
+            let mut chunk = [0u8; 8192];
+            let mut total = 0u64;
+            while let Ok(n) = stream.read(&mut chunk) {
+                if n == 0 {
+                    break;
+                }
+                total += n as u64;
+                if total <= MAX_RESULT
+                    && let Ok(mut b) = sink.lock()
+                {
+                    b.extend_from_slice(&chunk[..n]);
+                }
+            }
+        });
+        Drain { buf, handle }
+    }
+
+    /// Everything read so far, after waiting until `deadline` for the pipe to close.
+    fn finish(self, deadline: Instant) -> Vec<u8> {
+        while !self.handle.is_finished() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        self.buf.lock().map(|b| b.clone()).unwrap_or_default()
+    }
+}
+
+/// Process ids whose environment carries this run's marker, wherever they are in the process
+/// tree. A child that calls `setsid()` or outlives its parent still carries it.
+fn marked_pids(run_id: &str) -> Vec<i32> {
+    let needle = format!("WRIT_RUN_ID={run_id}");
+    let mut found = Vec::new();
+    if let Ok(entries) = fs::read_dir("/proc") {
+        for e in entries.flatten() {
+            let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else {
+                continue;
+            };
+            if let Ok(env) = fs::read(e.path().join("environ"))
+                && env.split(|b| *b == 0).any(|v| v == needle.as_bytes())
+            {
+                found.push(pid);
+            }
+        }
+        return found;
+    }
+    if let Ok(out) = Command::new("/bin/ps")
+        .args(["-Aww", "-E", "-o", "pid=,command="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    {
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            let line = line.trim_start();
+            if let Some((pid, rest)) = line.split_once(' ')
+                && rest.split(' ').any(|word| word == needle)
+                && let Ok(pid) = pid.parse::<i32>()
+            {
+                found.push(pid);
+            }
+        }
+    }
+    found
+}
+
+/// Kill the process group and every process that carries the run marker, until none is left.
+fn reap(pgid: i32, run_id: &str) {
+    for _ in 0..8 {
+        // SAFETY: plain syscalls on ids this run created.
+        unsafe {
+            kill(-pgid, SIGKILL);
+        }
+        let marked: Vec<i32> = marked_pids(run_id)
+            .into_iter()
+            .filter(|p| *p != std::process::id() as i32)
+            .collect();
+        if marked.is_empty() {
+            return;
+        }
+        for pid in marked {
+            // SAFETY: as above.
+            unsafe {
+                kill(pid, SIGKILL);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Start `launch`, hand it the write end of a private pipe, enforce a wall-clock limit, and
-/// collect what it printed. The process group is killed on every path out.
-pub fn run_process(launch: &Launch, limit: Duration) -> Result<ProcOutput, RunFailure> {
+/// collect what it printed. Whatever happens, the process group and every process carrying
+/// `run_id` in its environment are killed before this returns, and reading the output pipes stops
+/// at a fixed grace period after that.
+pub fn run_process(
+    launch: &Launch,
+    limit: Duration,
+    run_id: &str,
+) -> Result<ProcOutput, RunFailure> {
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
 
-    let (mut reader, writer) = std::io::pipe()
+    let (reader, writer) = std::io::pipe()
         .map_err(|e| RunFailure::new("E_RUNTIME", format!("cannot create the result pipe: {e}")))?;
-    let writer = std::sync::Arc::new(writer);
     let result_fd = writer.as_raw_fd();
 
     // The runtime is told the descriptor number as an argument equal to `RESULT_FD_PLACEHOLDER`.
@@ -450,17 +652,19 @@ pub fn run_process(launch: &Launch, limit: Duration) -> Result<ProcOutput, RunFa
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
+    let inherited = open_fds();
     // SAFETY: the closure runs between fork and exec and calls only async-signal-safe functions
-    // (`fcntl`, `close`). It keeps the result descriptor open across exec and closes every other
-    // descriptor above 2 that was inherited without CLOEXEC, so nothing the caller left open
-    // (sockets, agent connections) reaches the implementation.
+    // (`fcntl`, `close`) on integers captured by value. It keeps the result descriptor open across
+    // exec and closes every other descriptor above 2 that this process had open without
+    // CLOEXEC, so nothing the caller left open (sockets, agent connections, files) reaches the
+    // implementation, however high its number.
     unsafe {
         cmd.pre_exec(move || {
             let flags = fcntl(result_fd, F_GETFD);
             if flags >= 0 {
                 fcntl(result_fd, F_SETFD, flags & !FD_CLOEXEC);
             }
-            for fd in 3..256 {
+            for fd in inherited.iter().copied().chain(3..1024) {
                 if fd == result_fd {
                     continue;
                 }
@@ -481,32 +685,9 @@ pub fn run_process(launch: &Launch, limit: Duration) -> Result<ProcOutput, RunFa
     drop(writer);
 
     let pgid = child.id() as i32;
-    let take = |stream: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(mut s) = stream {
-                let _ = s.by_ref().take(MAX_RESULT).read_to_end(&mut buf);
-            }
-            buf
-        })
-    };
-    let out_thread = take(
-        child
-            .stdout
-            .take()
-            .map(|s| Box::new(s) as Box<dyn Read + Send>),
-    );
-    let err_thread = take(
-        child
-            .stderr
-            .take()
-            .map(|s| Box::new(s) as Box<dyn Read + Send>),
-    );
-    let result_thread = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = reader.by_ref().take(MAX_RESULT).read_to_end(&mut buf);
-        buf
-    });
+    let stdout = child.stdout.take().map(Drain::start);
+    let stderr = child.stderr.take().map(Drain::start);
+    let result = Drain::start(reader);
 
     let started = Instant::now();
     let mut timed_out = false;
@@ -523,23 +704,86 @@ pub fn run_process(launch: &Launch, limit: Duration) -> Result<ProcOutput, RunFa
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    // The runtime is gone; anything it started goes too, which also closes the pipes.
-    // SAFETY: plain syscall on a process group id this function created.
-    unsafe {
-        kill(-pgid, SIGKILL);
-    }
-    let out = ProcOutput {
+    reap(pgid, run_id);
+    let deadline = Instant::now() + DRAIN_GRACE;
+    Ok(ProcOutput {
         code: status.and_then(|s| s.code()),
         timed_out,
-        stdout: tail_of(&out_thread.join().unwrap_or_default()),
-        stderr: tail_of(&err_thread.join().unwrap_or_default()),
-        result: result_thread.join().unwrap_or_default(),
-    };
-    Ok(out)
+        stdout: tail_of(&stdout.map(|d| d.finish(deadline)).unwrap_or_default()),
+        stderr: tail_of(&stderr.map(|d| d.finish(deadline)).unwrap_or_default()),
+        result: result.finish(deadline),
+    })
 }
 
 /// Stands for the result descriptor number in a command line until the pipe exists.
 pub const RESULT_FD_PLACEHOLDER: &str = "__WRIT_RESULT_FD__";
+
+/// The interpreter writ runs the Python runtime with, and the directories it needs, all derived
+/// from files and paths, never from what the interpreter says about itself.
+#[derive(Debug, Clone)]
+pub struct PythonRuntime {
+    pub exe: PathBuf,
+    /// Readable, and executable by the sandboxed process: the environment's prefix, the prefix the
+    /// interpreter resolves to, and the base installation named by `pyvenv.cfg`.
+    pub read_dirs: Vec<PathBuf>,
+}
+
+/// Directories an interpreter needs, from its path and `pyvenv.cfg` alone.
+pub fn static_python_dirs(exe: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let resolved = fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
+    for p in [exe, resolved.as_path()] {
+        if let Some(prefix) = p.parent().and_then(Path::parent) {
+            dirs.push(prefix.to_path_buf());
+        }
+    }
+    if let Some(cfg) = exe
+        .parent()
+        .and_then(Path::parent)
+        .map(|p| p.join("pyvenv.cfg"))
+        && let Ok(text) = fs::read_to_string(cfg)
+    {
+        for line in text.lines() {
+            if let Some((k, v)) = line.split_once('=')
+                && k.trim() == "home"
+                && let Some(prefix) = Path::new(v.trim()).parent()
+            {
+                dirs.push(prefix.to_path_buf());
+            }
+        }
+    }
+    dirs.dedup();
+    dirs
+}
+
+/// True when `<dir>` is a complete writ-managed environment: the ready marker, an interpreter,
+/// a `pyvenv.cfg` for Python 3.11 or newer, and the pinned Hypothesis installed. Reads files only.
+fn managed_ready(dir: &Path, pin: &str) -> bool {
+    if !dir.join(".ready").is_file() || !dir.join("bin/python").exists() {
+        return false;
+    }
+    let version_ok = fs::read_to_string(dir.join("pyvenv.cfg"))
+        .ok()
+        .and_then(|cfg| {
+            cfg.lines().find_map(|l| {
+                let (k, v) = l.split_once('=')?;
+                (k.trim() == "version_info").then(|| v.trim().to_string())
+            })
+        })
+        .and_then(|v| {
+            let mut parts = v.split('.').map(|p| p.parse::<u32>().ok());
+            Some((parts.next()??, parts.next()??))
+        })
+        .is_some_and(|v| v >= MIN_PYTHON);
+    let dist_info = format!("hypothesis-{pin}.dist-info");
+    let has_hypothesis = fs::read_dir(dir.join("lib"))
+        .map(|libs| {
+            libs.flatten()
+                .any(|l| l.path().join("site-packages").join(&dist_info).is_dir())
+        })
+        .unwrap_or(false);
+    version_ok && has_hypothesis
+}
 
 // ---------------------------------------------------------------------------------------------
 // The launcher
@@ -551,8 +795,11 @@ pub struct Launcher {
     pub mode: SandboxMode,
     pub limit: Duration,
     scratch: Scratch,
-    python: Option<PythonEnv>,
+    python: Option<PythonRuntime>,
     node: Option<PathBuf>,
+    ci: bool,
+    /// Where the writ-managed Python environment lives.
+    cache: PathBuf,
     /// Setup messages and sandbox warnings for the caller to show.
     pub notes: Vec<String>,
     python_request: Option<String>,
@@ -613,16 +860,24 @@ impl Launcher {
             scratch,
             python: None,
             node: None,
+            ci,
+            cache: cache_dir(),
             notes: Vec::new(),
             python_request: config.python.clone(),
             pin,
         })
     }
 
-    fn policy(&self, extra_read: &[PathBuf]) -> Result<SandboxPolicy, RunFailure> {
+    fn policy(
+        &self,
+        extra_read: &[PathBuf],
+        exec_allow: &[PathBuf],
+    ) -> Result<SandboxPolicy, RunFailure> {
         let mut read = vec![self.root.clone()];
         read.extend(extra_read.iter().cloned());
-        let policy = SandboxPolicy::new(self.scratch.path().to_path_buf(), read).canonicalized();
+        let policy = SandboxPolicy::new(self.scratch.path().to_path_buf(), read)
+            .with_exec_allow(exec_allow.to_vec())
+            .canonicalized();
         policy
             .validate()
             .map_err(|e| RunFailure::new("E_RUNTIME", e.to_string()))?;
@@ -671,41 +926,14 @@ impl Launcher {
 
     // ----- Python
 
-    /// Directories a candidate interpreter needs for the probe, from its path alone: its
-    /// prefix, the prefix it resolves to, and the base installation named by `pyvenv.cfg`.
-    fn static_python_dirs(exe: &Path) -> Vec<PathBuf> {
-        let mut dirs = Vec::new();
-        let resolved = fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
-        for p in [exe, resolved.as_path()] {
-            if let Some(prefix) = p.parent().and_then(Path::parent) {
-                dirs.push(prefix.to_path_buf());
-            }
-        }
-        if let Some(cfg) = exe
-            .parent()
-            .and_then(Path::parent)
-            .map(|p| p.join("pyvenv.cfg"))
-            && let Ok(text) = fs::read_to_string(cfg)
-        {
-            for line in text.lines() {
-                if let Some((k, v)) = line.split_once('=')
-                    && k.trim() == "home"
-                    && let Some(prefix) = Path::new(v.trim()).parent()
-                {
-                    dirs.push(prefix.to_path_buf());
-                }
-            }
-        }
-        dirs.dedup();
-        dirs
-    }
-
-    /// Run the interpreter probe inside the sandbox.
-    fn probe_python(&mut self, exe: &Path) -> Result<PythonEnv, RunFailure> {
-        let policy = self.policy(&Self::static_python_dirs(exe))?;
+    /// Run the interpreter probe inside the sandbox and return only what it is trusted for:
+    /// whether the interpreter is new enough and has the pinned Hypothesis. Its answer never
+    /// decides which executable runs or which paths are readable.
+    fn probe_python(&mut self, exe: &Path, dirs: &[PathBuf]) -> Result<PythonEnv, RunFailure> {
+        let policy = self.policy(dirs, dirs)?;
         let inner: Vec<OsString> = vec![exe.into(), "-c".into(), PYTHON_PROBE.into()];
         let launch = self.launch(&policy, &inner, &[])?;
-        let out = run_process(&launch, Duration::from_secs(60))?;
+        let out = run_process(&launch, Duration::from_secs(60), &unique_nonce())?;
         if out.code != Some(0) {
             return Err(RunFailure::new(
                 "E_RUNTIME_SETUP",
@@ -724,79 +952,94 @@ impl Launcher {
         (env.version.0, env.version.1) >= MIN_PYTHON && env.hypothesis.as_deref() == Some(&self.pin)
     }
 
-    /// The interpreter to run the Python runtime with: the project's own when it already has
-    /// the pinned Hypothesis, else a writ-managed environment built with `uv` outside the
+    /// The interpreter to run the Python runtime with.
+    ///
+    /// Under `--ci` only the writ-managed environment: a project's `.venv` or `[python]
+    /// interpreter` is code the change under test controls. Locally the project's interpreter
+    /// is used when it already has the pinned Hypothesis, with a note, and always inside the
     /// sandbox. Cached for the life of the launcher.
-    pub fn python(&mut self) -> Result<PythonEnv, RunFailure> {
-        if let Some(env) = &self.python {
-            return Ok(env.clone());
+    pub fn python(&mut self) -> Result<PythonRuntime, RunFailure> {
+        if let Some(rt) = &self.python {
+            return Ok(rt.clone());
         }
-        let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Some(configured) = &self.python_request {
-            let p = Path::new(configured);
-            candidates.push(if p.is_absolute() {
-                p.to_path_buf()
-            } else if configured.contains('/') {
-                self.root.join(p)
-            } else {
-                which(configured).unwrap_or_else(|| self.root.join(p))
-            });
+        if self.ci {
+            if self.python_request.is_some() {
+                self.notes.push(
+                    "--ci ignores `[python] interpreter` and runs only the writ-managed Python environment"
+                        .to_string(),
+                );
+            }
         } else {
-            candidates.push(self.root.join(".venv/bin/python"));
-            if let Some(p) = which("python3") {
-                candidates.push(p);
+            let mut candidates: Vec<PathBuf> = Vec::new();
+            if let Some(configured) = &self.python_request {
+                let p = Path::new(configured);
+                candidates.push(if p.is_absolute() {
+                    p.to_path_buf()
+                } else if configured.contains('/') {
+                    self.root.join(p)
+                } else {
+                    which(configured).unwrap_or_else(|| self.root.join(p))
+                });
+            } else {
+                candidates.push(self.root.join(".venv/bin/python"));
+                if let Some(p) = which("python3") {
+                    candidates.push(p);
+                }
+            }
+            for exe in candidates {
+                if !exe.exists() {
+                    continue;
+                }
+                let dirs = static_python_dirs(&exe);
+                if let Ok(env) = self.probe_python(&exe, &dirs)
+                    && self.python_acceptable(&env)
+                {
+                    self.notes.push(format!(
+                        "using the project's Python at {}, not the writ-managed environment; `--ci` does not",
+                        exe.display()
+                    ));
+                    let rt = PythonRuntime {
+                        exe,
+                        read_dirs: dirs,
+                    };
+                    self.python = Some(rt.clone());
+                    return Ok(rt);
+                }
             }
         }
-        for exe in candidates {
-            if !exe.exists() {
-                continue;
-            }
-            if let Ok(env) = self.probe_python(&exe)
-                && self.python_acceptable(&env)
-            {
-                self.python = Some(env.clone());
-                return Ok(env);
-            }
-        }
-        let managed = self.managed_python()?;
-        let env = self.probe_python(&managed)?;
-        if !self.python_acceptable(&env) {
-            return Err(RunFailure::new(
-                "E_RUNTIME_SETUP",
-                format!(
-                    "the writ-managed Python at {} reports Hypothesis {:?}, expected {}",
-                    managed.display(),
-                    env.hypothesis,
-                    self.pin
-                ),
-            ));
-        }
-        self.python = Some(env.clone());
-        Ok(env)
+        let exe = self.managed_python()?;
+        let rt = PythonRuntime {
+            read_dirs: static_python_dirs(&exe),
+            exe,
+        };
+        self.python = Some(rt.clone());
+        Ok(rt)
     }
 
-    /// Build (once) `<cache>/python/hypothesis-<pin>` with `uv`. Runs outside the sandbox: `uv`
-    /// needs the network and the cache. Nothing from the project is executed.
+    /// The writ-managed environment `<cache>/python/hypothesis-<pin>`, built once with `uv`.
+    ///
+    /// `uv` runs outside the sandbox (it needs the network and the cache) in the cache directory,
+    /// never the project, so a `uv.toml`, `pyproject.toml`, or `.python-version` in the project
+    /// cannot redirect it; it installs wheels only, so no package build code runs unsandboxed.
+    /// Whether an existing environment is good is decided from files alone, without running it.
     fn managed_python(&mut self) -> Result<PathBuf, RunFailure> {
-        let dir = cache_dir()
+        let dir = self
+            .cache
             .join("python")
             .join(format!("hypothesis-{}", self.pin));
         let exe = dir.join("bin/python");
-        if dir.join(".ready").is_file() && exe.exists() {
+        if managed_ready(&dir, &self.pin) {
             return Ok(exe);
         }
         let uv = which("uv").ok_or_else(|| {
             RunFailure::new(
                 "E_RUNTIME_SETUP",
                 format!(
-                    "no Python 3.11+ with hypothesis=={} found, and `uv` is not installed to build one",
+                    "no writ-managed Python with hypothesis=={} yet, and `uv` is not installed to build one",
                     self.pin
                 ),
             )
-            .with_fix(format!(
-                "install uv (https://docs.astral.sh/uv/), or point `[python] interpreter` in writ.toml at an environment with hypothesis=={}",
-                self.pin
-            ))
+            .with_fix("install uv (https://docs.astral.sh/uv/)")
         })?;
         let parent = dir.parent().unwrap_or(&dir).to_path_buf();
         fs::create_dir_all(&parent).map_err(|e| {
@@ -814,6 +1057,7 @@ impl Launcher {
         let step = |args: &[&str]| -> Result<(), RunFailure> {
             let out = Command::new(&uv)
                 .args(args)
+                .current_dir(&parent)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -840,6 +1084,8 @@ impl Launcher {
                 "pip",
                 "install",
                 "--quiet",
+                "--only-binary",
+                ":all:",
                 "--python",
                 &py.to_string_lossy(),
                 &format!("hypothesis=={}", self.pin),
@@ -852,9 +1098,12 @@ impl Launcher {
             let _ = fs::remove_dir_all(&tmp);
             return Err(e);
         }
+        if dir.exists() && !managed_ready(&dir, &self.pin) {
+            let _ = fs::remove_dir_all(&dir);
+        }
         match fs::rename(&tmp, &dir) {
             Ok(()) => {}
-            Err(_) if dir.join(".ready").is_file() => {
+            Err(_) if managed_ready(&dir, &self.pin) => {
                 // Another writ process finished first.
                 let _ = fs::remove_dir_all(&tmp);
             }
@@ -865,6 +1114,16 @@ impl Launcher {
                     format!("cannot install the environment at {}: {e}", dir.display()),
                 ));
             }
+        }
+        if !managed_ready(&dir, &self.pin) {
+            return Err(RunFailure::new(
+                "E_RUNTIME_SETUP",
+                format!(
+                    "the writ-managed environment at {} lacks hypothesis {} after building it",
+                    dir.display(),
+                    self.pin
+                ),
+            ));
         }
         Ok(exe)
     }
@@ -973,9 +1232,9 @@ impl Launcher {
                 }
                 extra_read.extend(env.read_dirs.iter().cloned());
                 extra_read.push(src.clone());
-                let policy = self.policy(&extra_read)?;
+                let policy = self.policy(&extra_read, &env.read_dirs)?;
                 let mut inner: Vec<OsString> = vec![
-                    env.executable.clone().into(),
+                    env.exe.clone().into(),
                     "-m".into(),
                     "writ_runtime".into(),
                     command.into(),
@@ -995,7 +1254,7 @@ impl Launcher {
                 }
                 let node = self.node_exe()?;
                 extra_read.push(self.runtime_dir.join("node"));
-                let policy = self.policy(&extra_read)?;
+                let policy = self.policy(&extra_read, &[])?;
                 let mut args: Vec<OsString> = vec![cli.into(), command.into()];
                 args.extend(common);
                 args.extend(["--result-fd".into(), RESULT_FD_PLACEHOLDER.into()]);
@@ -1007,7 +1266,7 @@ impl Launcher {
             }
         };
 
-        let report = self.execute(&policy, inner, &extra_env, &nonce)?;
+        let report = self.execute(&policy, inner, extra_env, &nonce)?;
         let _ = fs::remove_file(&ir_path);
         Ok(report)
     }
@@ -1017,11 +1276,15 @@ impl Launcher {
         &mut self,
         policy: &SandboxPolicy,
         inner: Vec<OsString>,
-        extra_env: &[(String, String)],
+        mut extra_env: Vec<(String, String)>,
         nonce: &str,
     ) -> Result<Value, RunFailure> {
-        let launch = self.launch(policy, &inner, extra_env)?;
-        let out = run_process(&launch, self.limit)?;
+        // Every process of this run, however it got there, carries this marker in its environment,
+        // so the launcher can find and kill what leaves the process group.
+        let run_id = unique_nonce();
+        extra_env.push(("WRIT_RUN_ID".to_string(), run_id.clone()));
+        let launch = self.launch(policy, &inner, &extra_env)?;
+        let out = run_process(&launch, self.limit, &run_id)?;
         if out.timed_out {
             return Err(RunFailure::new(
                 "E_RUNTIME",
@@ -1103,4 +1366,189 @@ fn parse_result(out: &ProcOutput, nonce: &str) -> Result<Value, RunFailure> {
     doc.get("report")
         .cloned()
         .ok_or_else(|| RunFailure::new("E_RUNTIME", "the result line has no `report`"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn tmp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("writ-project-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::canonicalize(&dir).unwrap()
+    }
+
+    fn script(path: &Path, body: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// A complete-looking writ-managed environment, built from files alone.
+    fn fake_managed_env(cache: &Path, pin: &str) -> PathBuf {
+        let dir = cache.join("python").join(format!("hypothesis-{pin}"));
+        script(&dir.join("bin/python"), "exit 0");
+        fs::write(dir.join(".ready"), "ok\n").unwrap();
+        fs::write(
+            dir.join("pyvenv.cfg"),
+            "home = /usr/bin\nversion_info = 3.13.1\n",
+        )
+        .unwrap();
+        fs::create_dir_all(
+            dir.join("lib/python3.13/site-packages")
+                .join(format!("hypothesis-{pin}.dist-info")),
+        )
+        .unwrap();
+        dir
+    }
+
+    fn launcher(root: &Path, runtime: &Path, interpreter: Option<&str>, ci: bool) -> Launcher {
+        let config = Config {
+            root: root.to_path_buf(),
+            contracts_dir: root.join("contracts"),
+            allowed_signers: root.join(".writ/allowed_signers"),
+            python: interpreter.map(str::to_string),
+            cases: 200,
+            timeout_ms: 1000,
+        };
+        let args = RuntimeArgs {
+            runtime_dir: Some(runtime.to_path_buf()),
+            no_sandbox: false,
+            max_seconds: 60,
+        };
+        Launcher::new(&args, &config, ci).unwrap()
+    }
+
+    #[test]
+    fn ci_never_uses_a_project_controlled_interpreter() {
+        let root = tmp("ci-python-root");
+        let runtime = tmp("ci-python-rt");
+        fs::create_dir_all(runtime.join("node")).unwrap();
+        fs::write(runtime.join("node/cli.mjs"), "").unwrap();
+        let cache = tmp("ci-python-cache");
+        let pin = hypothesis_pin(&runtime);
+        let managed = fake_managed_env(&cache, &pin);
+        // A project interpreter that would answer any probe with a pass, and one named in writ.toml.
+        script(&root.join(".venv/bin/python"), "echo forged");
+        script(&root.join("tools/python"), "echo forged");
+
+        for configured in [None, Some("tools/python")] {
+            let mut l = launcher(&root, &runtime, configured, true);
+            l.cache = cache.clone();
+            let rt = l.python().unwrap();
+            assert_eq!(rt.exe, managed.join("bin/python"));
+            // Readable and executable paths come from files, not from anything the interpreter
+            // says: the environment's own directory and the base named by pyvenv.cfg.
+            assert!(
+                rt.read_dirs.iter().all(|d| !d.starts_with(&root)),
+                "{:?}",
+                rt.read_dirs
+            );
+            assert!(rt.read_dirs.contains(&managed));
+            assert!(rt.read_dirs.contains(&PathBuf::from("/usr")));
+            assert_eq!(
+                configured.is_some(),
+                l.notes.iter().any(|n| n.contains("ignores"))
+            );
+        }
+    }
+
+    #[test]
+    fn an_environment_is_ready_only_when_its_files_say_so() {
+        let cache = tmp("ready");
+        let dir = fake_managed_env(&cache, "6.1.0");
+        assert!(managed_ready(&dir, "6.1.0"));
+        assert!(!managed_ready(&dir, "6.2.0"), "another Hypothesis version");
+        fs::write(dir.join("pyvenv.cfg"), "version_info = 3.10.4\n").unwrap();
+        assert!(!managed_ready(&dir, "6.1.0"), "Python older than 3.11");
+        fs::write(dir.join("pyvenv.cfg"), "version_info = 3.12\n").unwrap();
+        assert!(managed_ready(&dir, "6.1.0"));
+        fs::remove_file(dir.join(".ready")).unwrap();
+        assert!(!managed_ready(&dir, "6.1.0"), "no ready marker");
+    }
+
+    fn escaper(extra: &str, python: &str) -> Launch {
+        Launch {
+            program: python.into(),
+            args: vec!["-c".into(), extra.into()],
+            env: vec![
+                ("PATH".into(), "/usr/bin:/bin".into()),
+                ("WRIT_RUN_ID".into(), "test-run-id".into()),
+            ],
+            cwd: std::env::temp_dir(),
+            kind: SandboxKind::None,
+            warning: None,
+        }
+    }
+
+    fn python3() -> Option<String> {
+        which("python3").map(|p| p.display().to_string())
+    }
+
+    #[test]
+    fn a_process_that_leaves_the_group_and_holds_the_pipes_is_killed_and_does_not_stall_the_run() {
+        let Some(python) = python3() else {
+            return;
+        };
+        let pid_file = tmp("escape").join("pid");
+        // The runtime process writes its result and exits. A child starts a new session, keeps the
+        // inherited descriptors (the result pipe, stdout, stderr), and sleeps.
+        let code = format!(
+            "import os, sys, time\n\
+             fd = int(sys.argv[1])\n\
+             if os.fork() == 0:\n\
+             \x20   os.setsid()\n\
+             \x20   open({pid:?}, 'w').write(str(os.getpid()))\n\
+             \x20   time.sleep(120)\n\
+             \x20   os._exit(0)\n\
+             time.sleep(0.5)\n\
+             os.write(fd, b'{{\"ok\": true}}\\n')\n",
+            pid = pid_file.display().to_string()
+        );
+        let mut launch = escaper(&code, &python);
+        launch.args.push(RESULT_FD_PLACEHOLDER.into());
+        let started = Instant::now();
+        let out = run_process(&launch, Duration::from_secs(30), "test-run-id").unwrap();
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "took {:?}",
+            started.elapsed()
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.result).trim(),
+            "{\"ok\": true}"
+        );
+        let pid: i32 = fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        // SAFETY: signal 0 only checks whether the process exists.
+        let alive = unsafe { kill(pid, 0) } == 0;
+        assert!(!alive, "the escaped child {pid} survived the run");
+    }
+
+    #[test]
+    fn a_timeout_kills_the_group_and_returns_what_was_read() {
+        let Some(python) = python3() else {
+            return;
+        };
+        let code = "import time, sys, os\nos.write(int(sys.argv[1]), b'partial')\ntime.sleep(60)";
+        let mut launch = escaper(code, &python);
+        launch.args.push(RESULT_FD_PLACEHOLDER.into());
+        let started = Instant::now();
+        let out = run_process(&launch, Duration::from_millis(500), "test-run-id").unwrap();
+        assert!(out.timed_out);
+        assert!(started.elapsed() < Duration::from_secs(8));
+        assert_eq!(out.result, b"partial");
+    }
+
+    #[test]
+    fn control_characters_are_escaped_for_display() {
+        assert_eq!(one_line("a\x1b[2Jb\nc\r"), "a\\x1b[2Jb\\x0ac\\x0d");
+        assert_eq!(sanitize("a\x1b[2J\nb"), "a\\x1b[2J\nb");
+    }
 }

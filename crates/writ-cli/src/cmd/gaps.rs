@@ -14,8 +14,10 @@ use writ_syntax::diag::Diagnostic;
 use super::Ctx;
 use super::check::print_diagnostics;
 use super::project::{
-    Lang, Launcher, RunFlags, RuntimeArgs, WRIT_VERSION, load_project, rel_to_root, select,
+    Lang, Launcher, RunFlags, RuntimeArgs, WRIT_VERSION, load_project, rel_to_root, sanitize,
+    select,
 };
+use super::verify::display_doc;
 
 #[derive(clap::Args, Clone, Debug, Default)]
 pub struct Args {
@@ -52,7 +54,7 @@ fn say(ctx: &Ctx, json_doc: &Value, text: &str) {
             serde_json::to_string_pretty(json_doc).unwrap_or_default()
         );
     } else {
-        print!("{text}");
+        print!("{}", sanitize(text));
     }
 }
 
@@ -73,11 +75,7 @@ fn ask(ctx: &Ctx, args: &Args) -> u8 {
             return 2;
         }
     };
-    if selection
-        .modules
-        .iter()
-        .any(|m| !loaded.project.is_clean(m))
-    {
+    if loaded.blocked(&selection.modules) {
         print_diagnostics(ctx, &loaded.diagnostics);
         return 1;
     }
@@ -147,7 +145,7 @@ fn ask(ctx: &Ctx, args: &Args) -> u8 {
 
     let mut text = String::new();
     for g in &gaps {
-        text.push_str(&render_gap(g));
+        text.push_str(&render_gap(&display_doc(g)));
     }
     for f in &failures {
         text.push_str(&format!(

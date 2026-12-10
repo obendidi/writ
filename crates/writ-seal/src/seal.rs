@@ -12,7 +12,7 @@ use crate::lock::{
 };
 use crate::ssh::{self, SigningKey};
 use crate::tty::HumanApproval;
-use crate::util::{atomic_write, now_rfc3339, sha256_hex};
+use crate::util::{atomic_write, is_invisible_or_directional, now_rfc3339, sha256_hex};
 use serde::Serialize;
 use std::fs;
 use std::io;
@@ -240,17 +240,6 @@ fn read_contract(root: &Path, file: &ContractFile) -> Result<Vec<u8>, SealError>
 
 // ---------------------------------------------------------------------------------------------
 // Planning
-
-/// Characters that render as nothing or reorder text, so a contract can read differently from
-/// what its bytes say: control characters, zero-width and joiner characters, and bidirectional
-/// overrides and isolates.
-fn is_invisible_or_directional(c: char) -> bool {
-    matches!(c,
-        '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
-        | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}'
-        | '\u{3164}' | '\u{FEFF}' | '\u{FFA0}')
-        || (c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
-}
 
 /// `(line, column, character)` of the first few invisible or direction-changing characters in a
 /// contract. `writ seal` shows these before the human approves.

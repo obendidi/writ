@@ -18,6 +18,38 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+/// Characters that render as nothing or reorder text: zero-width and joiner characters,
+/// bidirectional overrides and isolates, and control characters other than `\n`, `\t`, `\r`.
+pub fn is_invisible_or_directional(c: char) -> bool {
+    matches!(c,
+        '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
+        | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}'
+        | '\u{3164}' | '\u{FEFF}' | '\u{FFA0}')
+        || (c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
+}
+
+/// `text` with every character that could change what a terminal shows made visible: control
+/// characters (C0, DEL, C1, including ESC and carriage return), zero-width and direction-changing
+/// characters become `\xNN` or `\u{N}` escapes. With `keep_lines`, `\n` and `\t` stay as they are
+/// (for a block of output); without it they are escaped too (for a value inside one line).
+pub fn escape_control(text: &str, keep_lines: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let keep = keep_lines && matches!(c, '\n' | '\t');
+        if !keep && (c.is_control() || is_invisible_or_directional(c)) {
+            let n = c as u32;
+            if n < 0x100 {
+                out.push_str(&format!("\\x{n:02x}"));
+            } else {
+                out.push_str(&format!("\\u{{{n:x}}}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// `YYYY-MM-DDTHH:MM:SSZ` for a Unix timestamp in seconds.
 pub fn format_rfc3339_utc(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
@@ -120,6 +152,20 @@ impl Drop for TempDir {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_characters_are_made_visible() {
+        assert_eq!(
+            escape_control("a\x1b[2Jb\rc\u{202e}d\u{85}e\x7f", true),
+            "a\\x1b[2Jb\\x0dc\\u{202e}d\\x85e\\x7f"
+        );
+        assert_eq!(escape_control("l1\nl2\tx", true), "l1\nl2\tx");
+        assert_eq!(escape_control("l1\nl2\tx", false), "l1\\x0al2\\x09x");
+        assert_eq!(
+            escape_control("caf\u{e9} \u{1F600} \u{4e2d}", false),
+            "caf\u{e9} \u{1F600} \u{4e2d}"
+        );
+    }
 
     #[test]
     fn sha256_of_empty_input() {

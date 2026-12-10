@@ -42,7 +42,7 @@ pub use ssh::{
     SigningKey, allowed_signers_line, public_key, resolve_principal, resolve_signing_key,
 };
 pub use tty::{HumanApproval, NO_TTY_MESSAGE, check_tty, require_human_terminal};
-pub use util::{now_rfc3339, sha256_hex};
+pub use util::{escape_control, now_rfc3339, sha256_hex};
 
 /// Version recorded in `writ.lock` (the workspace version).
 pub const WRIT_VERSION: &str = env!("CARGO_PKG_VERSION");

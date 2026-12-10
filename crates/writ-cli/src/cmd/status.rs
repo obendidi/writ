@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use writ_seal::{ContractFile, ContractState, SignatureState};
 
 use super::Ctx;
-use super::project::{Lang, WRIT_VERSION, load_project};
+use super::project::{Lang, WRIT_VERSION, load_project, sanitize};
 use super::verify::Outcome;
 
 #[derive(clap::Args, Clone, Debug, Default)]
@@ -19,7 +19,7 @@ pub fn run(ctx: &Ctx, args: Args) -> u8 {
             serde_json::to_string_pretty(&outcome.json).unwrap_or_default()
         );
     } else {
-        print!("{}", outcome.text);
+        print!("{}", sanitize(&outcome.text));
     }
     outcome.exit
 }
@@ -121,13 +121,32 @@ pub fn execute(ctx: &Ctx, _args: &Args) -> Outcome {
         (None, _) => "writ.lock: none; no contract is sealed\n".to_string(),
     };
     let mut out = head;
+    if let Some(c) = &report.config {
+        out.push_str(&format!(
+            "{:<9} writ.toml  (the project settings are sealed with the contracts)\n",
+            match c.state {
+                ContractState::Sealed => "sealed",
+                ContractState::Changed => "changed",
+                ContractState::Missing => "missing",
+                ContractState::Unsealed => "unsealed",
+            }
+        ));
+    }
     out.push_str(&text);
-    for d in report
+    for d in report.diagnostics.iter().filter(|d| {
+        matches!(
+            d.code,
+            writ_seal::Code::Signature | writ_seal::Code::Lock | writ_seal::Code::Project
+        ) || (d.code == writ_seal::Code::Changed && d.module.is_none())
+    }) {
+        out.push_str(&format!("{d}\n"));
+    }
+    for d in loaded
         .diagnostics
         .iter()
-        .filter(|d| d.code == writ_seal::Code::Signature || d.code == writ_seal::Code::Lock)
+        .filter(|d| d.is_error() && d.code == super::project::NESTED_CODE)
     {
-        out.push_str(&format!("{d}\n"));
+        out.push_str(&super::verify::format_diag(d));
     }
     if rows.is_empty() {
         out.push_str("no contracts found\n");
@@ -141,6 +160,8 @@ pub fn execute(ctx: &Ctx, _args: &Args) -> Outcome {
         "signature": signature,
         "signer": report.lock.as_ref().map(|l| l.signer.clone()),
         "timestamp": report.lock.as_ref().map(|l| l.timestamp.clone()),
+        "project": report.lock.as_ref().map(|l| l.project.clone()),
+        "config": report.config,
         "contracts": rows,
         "diagnostics": report.diagnostics,
         "check": loaded.diagnostics,

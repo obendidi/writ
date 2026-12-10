@@ -15,7 +15,7 @@ use writ_syntax::diag::Diagnostic;
 
 use super::Ctx;
 use super::lint;
-use super::project::{RuntimeArgs, WRIT_VERSION, load_project};
+use super::project::{RuntimeArgs, WRIT_VERSION, load_project, sanitize};
 use super::status;
 use super::verify::{self, format_diag};
 
@@ -167,7 +167,8 @@ fn tools() -> Value {
 }
 
 fn text_result(text: String, structured: Option<Value>, is_error: bool) -> Value {
-    let mut r = json!({"content": [{"type": "text", "text": text}], "isError": is_error});
+    let mut r =
+        json!({"content": [{"type": "text", "text": sanitize(&text)}], "isError": is_error});
     if let Some(s) = structured {
         r["structuredContent"] = s;
     }

@@ -8,7 +8,13 @@ use serde_json::{Value, json};
 use super::Ctx;
 use super::project::WRIT_VERSION;
 
-const WRIT_TOML: &str = "# Writ project settings. See docs/reference.md section 9.\n[writ]\ncontracts = \"contracts\"\nallowed_signers = \".writ/allowed_signers\"\n\n[verify]\ncases = 200\ntimeout_ms = 1000\n";
+/// `writ.toml` for a new project. The id ties a seal to this project, and the file is sealed.
+fn writ_toml() -> String {
+    format!(
+        "# Writ project settings. See docs/reference.md section 9. `writ seal` seals this file with the\n# contracts: changing it needs a new seal.\n[writ]\nproject = \"{}\"\ncontracts = \"contracts\"\nallowed_signers = \".writ/allowed_signers\"\n\n[verify]\ncases = 200\ntimeout_ms = 1000\n",
+        writ_seal::new_project_id()
+    )
+}
 
 const SKILL: &str = include_str!("../../../../integrations/claude-code/skills/writ/SKILL.md");
 const GRAMMAR: &str = include_str!("../../../../docs/grammar-card.md");
@@ -119,7 +125,7 @@ pub fn run(ctx: &Ctx, args: Args) -> u8 {
 
 fn init(root: &Path, agent: Option<Agent>, r: &mut Report) -> Result<(), String> {
     std::fs::create_dir_all(root).map_err(|e| format!("cannot create {}: {e}", root.display()))?;
-    r.create_if_missing(root, "writ.toml", WRIT_TOML)?;
+    r.create_if_missing(root, "writ.toml", &writ_toml())?;
     if !root.join("contracts").is_dir() {
         std::fs::create_dir_all(root.join("contracts"))
             .map_err(|e| format!("cannot create contracts/: {e}"))?;

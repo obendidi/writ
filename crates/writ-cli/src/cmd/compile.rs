@@ -58,7 +58,7 @@ pub fn run(ctx: &Ctx, args: Args) -> u8 {
         print_diagnostics(ctx, &[d]);
         return 2;
     }
-    if !loaded.project.is_clean(&args.module) {
+    if loaded.blocked(std::slice::from_ref(&args.module)) {
         print_diagnostics(ctx, &loaded.diagnostics);
         return 1;
     }

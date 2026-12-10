@@ -17,6 +17,7 @@
               "discarded": 0,
               "duration_ms": 3,
               "name": "double",
+              "returned": 200,
               "status": "pass",
               "violations": [],
               "warnings": []
@@ -24,7 +25,16 @@
           ],
           "impl": "src/m.ts",
           "lang": "typescript",
-          "laws": [],
+          "laws": [
+            {
+              "cases": 200,
+              "discarded": 0,
+              "name": "double_is_even",
+              "status": "pass",
+              "violations": [],
+              "warnings": []
+            }
+          ],
           "overridden": false,
           "runtime": {
             "engine": "fake",
@@ -43,9 +53,10 @@
   "ok": false,
   "seal": {
     "clean": false,
+    "config": null,
     "contracts": [
       {
-        "current_sha256": "7075b9571e66ef668dbe244ac811c94a6de595a49572a54132cb3de8fb238d8e",
+        "current_sha256": "b3109904bed93d8c6c26c2c3e8c5bdced4a0002805b192e3a3f4ce4d5ba44a0b",
         "module": "m",
         "path": "contracts/m.writ",
         "sealed_sha256": null,
@@ -62,6 +73,7 @@
       }
     ],
     "enforced": true,
+    "project": null,
     "signature": "no_lock",
     "signer": null,
     "timestamp": null
@@ -74,8 +86,8 @@
     "errors": 0,
     "failed": 0,
     "functions": 1,
-    "laws": 0,
-    "passed": 1,
+    "laws": 1,
+    "passed": 2,
     "runs": 1,
     "violations": 0,
     "warnings": 0

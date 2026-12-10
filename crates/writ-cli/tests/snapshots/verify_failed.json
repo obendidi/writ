@@ -102,9 +102,10 @@
   "ok": false,
   "seal": {
     "clean": false,
+    "config": null,
     "contracts": [
       {
-        "current_sha256": "7075b9571e66ef668dbe244ac811c94a6de595a49572a54132cb3de8fb238d8e",
+        "current_sha256": "b3109904bed93d8c6c26c2c3e8c5bdced4a0002805b192e3a3f4ce4d5ba44a0b",
         "module": "m",
         "path": "contracts/m.writ",
         "sealed_sha256": null,
@@ -121,6 +122,7 @@
       }
     ],
     "enforced": false,
+    "project": null,
     "signature": "no_lock",
     "signer": null,
     "timestamp": null
