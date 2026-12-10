@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 use writ_seal::{ContractFile, ContractState, SignatureState};
 
 use super::Ctx;
-use super::check::print_diagnostics;
 use super::project::{Lang, WRIT_VERSION, load_project};
 use super::verify::Outcome;
 
@@ -29,11 +28,11 @@ pub fn execute(ctx: &Ctx, _args: &Args) -> Outcome {
     let loaded = match load_project(ctx) {
         Ok(l) => l,
         Err(d) => {
-            print_diagnostics(ctx, &[d]);
+            let text = format!("{}: {}\n", d.code, d.message);
             return Outcome {
-                json: json!({"writ": WRIT_VERSION, "command": "status", "ok": false, "exit_code": 2}),
+                json: json!({"writ": WRIT_VERSION, "command": "status", "ok": false, "exit_code": 2, "diagnostics": [d]}),
                 exit: 2,
-                text: String::new(),
+                text,
             };
         }
     };

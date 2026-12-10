@@ -661,7 +661,7 @@ pub fn render_text(doc: &Value) -> String {
     out
 }
 
-fn format_diag(d: &Diagnostic) -> String {
+pub fn format_diag(d: &Diagnostic) -> String {
     let sev = if d.is_error() { "" } else { " (warning)" };
     let mut t = format!(
         "{}:{}:{} {}{sev} {}\n",
