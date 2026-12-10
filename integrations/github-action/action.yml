@@ -112,8 +112,21 @@ runs:
         WRIT_REPOSITORY: ${{ inputs.repository }}
       run: |
         set -euo pipefail
-        if [[ "$WRIT_REF" =~ ^[0-9a-f]{40}$ ]]; then rev=(--rev "$WRIT_REF"); else rev=(--tag "$WRIT_REF"); fi
-        cargo install --locked --git "$WRIT_REPOSITORY" "${rev[@]}" --root "$RUNNER_TEMP/writ-install" writ-cli
+        src="$RUNNER_TEMP/writ-src"
+        install="$RUNNER_TEMP/writ-install"
+        rm -rf "$src"
+        git init -q "$src"
+        git -C "$src" fetch -q --depth=1 "$WRIT_REPOSITORY" "$WRIT_REF"
+        git -C "$src" checkout -q --detach FETCH_HEAD
+        if [[ "$WRIT_REF" =~ ^[0-9a-f]{40}$ && "$(git -C "$src" rev-parse HEAD)" != "$WRIT_REF" ]]; then
+          echo "::error::fetched commit does not match writ-ref"
+          exit 1
+        fi
+        cargo install --locked --path "$src/crates/writ-cli" --root "$install"
+        # The runtimes ship next to the binary: <root>/share/writ/runtimes, which writ finds on its own.
+        (cd "$src/runtimes/node" && npm ci --ignore-scripts --no-audit --no-fund)
+        mkdir -p "$install/share/writ"
+        cp -R "$src/runtimes" "$install/share/writ/runtimes"
 
     - name: Use the base branch's trusted signers
       shell: bash

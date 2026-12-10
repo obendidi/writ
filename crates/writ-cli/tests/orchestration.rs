@@ -74,7 +74,7 @@ switch (cfg.mode) {
   case "wrong_nonce": out({ nonce: "deadbeef", report: base }); break;
   case "silent": break;
   case "sleep": await new Promise((r) => setTimeout(r, cfg.ms)); break;
-  case "env": out({ nonce: flag("--nonce"), report: { ...base, errors: [{ code: "E_RUNTIME", message: JSON.stringify({ env: Object.keys(process.env).sort(), hash: process.env.PYTHONHASHSEED, cwd: process.cwd(), args }) }] } }); break;
+  case "env": out({ nonce: flag("--nonce"), report: { ...base, errors: [{ code: "E_RUNTIME", message: JSON.stringify({ env: Object.keys(process.env).sort(), hash: process.env.PYTHONHASHSEED, cwd: process.cwd(), args, fd40: (() => { try { fs.fstatSync(40); return "open"; } catch { return "closed"; } })() }) }] } }); break;
 }
 "#;
 
@@ -304,6 +304,38 @@ fn runtime_environment_is_cleared_and_pinned() {
             .canonicalize()
             .unwrap(),
         dir
+    );
+}
+
+#[test]
+fn descriptors_left_open_by_the_caller_do_not_reach_the_runtime() {
+    let dir = project("fds");
+    let rt = fake_runtime("fds", json!({"mode": "env"}));
+    // The shell opens descriptor 9 without close-on-exec and then becomes writ.
+    let o = Command::new("sh")
+        .args([
+            "-c",
+            "exec 9</etc/hosts; exec \"$@\"",
+            "sh",
+            env!("CARGO_BIN_EXE_writ"),
+            "verify",
+            "--json",
+            "--runtime-dir",
+        ])
+        .arg(&rt)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    let doc = json_out(&o);
+    let probe: Value = serde_json::from_str(
+        doc["contracts"][0]["runs"][0]["errors"][0]["message"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        probe["fd40"], "closed",
+        "the runtime inherited a descriptor from the caller"
     );
 }
 
