@@ -1,4 +1,4 @@
-"""In-process API. `writ compile` generates pytest files that call `verify`; so does the CLI."""
+"""In-process API. `writ compile` generates pytest files that call `verify`; the CLI calls both."""
 
 from __future__ import annotations
 
@@ -113,4 +113,19 @@ def verify(
     for name in laws:
         report["laws"].append(session.verify_law(name))
     report["errors"] = session.errors
+    return report
+
+
+def lint(ir: dict, root: str, seed: int = 0, cases: int = 200, timeout_ms: int = 1000, only: list[str] | None = None) -> dict:
+    from .lint import run_lint
+
+    report = _base_report("lint", ir, seed)
+    try:
+        c = Contract(ir, root)
+    except RuntimeProblem as p:
+        report["errors"].append({"code": p.code, "message": p.message, "detail": p.detail})
+        return report
+    result, errors = run_lint(c, seed=seed, cases=cases, timeout_ms=timeout_ms, only=only)
+    report["lint"] = result
+    report["errors"] = errors
     return report

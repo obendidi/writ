@@ -1,4 +1,4 @@
-"""`python -m writ_runtime verify [flags]` (docs/runtime-protocol.md section 2)."""
+"""`python -m writ_runtime verify|lint [flags]` (docs/runtime-protocol.md section 2)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 
-_COMMANDS = ("verify",)
+_COMMANDS = ("verify", "lint")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -82,7 +82,10 @@ def main(argv: list[str] | None = None) -> int:
     from . import api
 
     common = dict(seed=args.seed, cases=args.cases, timeout_ms=args.timeout_ms, only=args.only)
-    report = api.verify(ir, args.root, impl=args.impl, **common)
+    if args.command == "verify":
+        report = api.verify(ir, args.root, impl=args.impl, **common)
+    else:
+        report = api.lint(ir, args.root, **common)
     line = json.dumps({"nonce": nonce, "report": report}, ensure_ascii=False, separators=(",", ":")) + "\n"
     ambient.release_fd(out_fd)
     _write_all(out_fd, line.encode("utf-8"))
