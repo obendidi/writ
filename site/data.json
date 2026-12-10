@@ -6,33 +6,27 @@
   "links": {
     "github": {
       "label": "GitHub",
-      "href": "#",
-      "todo": "TODO: replace '#' with the public GitHub repository URL before launch"
+      "href": "https://github.com/obendidi/writ"
     },
     "docs": {
       "label": "Documentation",
-      "href": "#",
-      "todo": "TODO: replace '#' with the published docs URL before launch"
+      "href": "https://github.com/obendidi/writ/tree/main/docs"
     },
     "reference": {
       "label": "docs/reference.md",
-      "href": "#",
-      "todo": "TODO: link to docs/reference.md in the public repository"
+      "href": "https://github.com/obendidi/writ/blob/main/docs/reference.md"
     },
     "trust": {
       "label": "docs/trust.md",
-      "href": "#",
-      "todo": "TODO: link to docs/trust.md in the public repository"
+      "href": "https://github.com/obendidi/writ/blob/main/docs/trust.md"
     },
     "red_team": {
       "label": "Red-team table (docs/trust.md)",
-      "href": "#",
-      "todo": "TODO: link to docs/trust.md#red-team-table in the public repository"
+      "href": "https://github.com/obendidi/writ/blob/main/docs/trust.md#red-team-table"
     },
     "cli": {
       "label": "docs/cli.md",
-      "href": "#",
-      "todo": "TODO: link to docs/cli.md in the public repository"
+      "href": "https://github.com/obendidi/writ/blob/main/docs/cli.md"
     }
   },
   "benchmark": {
