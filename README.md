@@ -1,9 +1,9 @@
 # Writ
 
-**Review the contract, not the code.**
+A contract language and deterministic referee for agent-written code.
 
-Writ turns your request into a short contract, asks you about everything it leaves open, and holds your
-coding agent to it. A deterministic referee does the checking, not another model.
+Your agent drafts a short contract, Writ asks you about everything it leaves open, you seal it, and a
+referee (not another model) checks every later change against it.
 
 ```
 you        "add batch transfers to the ledger"
@@ -14,20 +14,29 @@ agent      writes src/ledger.py, loops on `writ verify` until the contract holds
 CI         writ verify --ci                        ← fresh seed, signature checked
 ```
 
-Status: pre-release (v0.1). Python and TypeScript implementations. Works with Claude Code, Codex, and
-any MCP client.
+Status: research release (v0.1). Python and TypeScript implementations. Works with Claude Code, Codex,
+and any MCP client.
 
-## Why
+## What we found
 
-Coding agents rarely get an explicit request wrong. They get wrong what you didn't say. In our pilot
-(Claude Code, Python, hidden tests graded outside the agent's workspace), the same tasks went from
-**0 silent bugs** when every rule was written out to **1 in 8 (Opus 5.5)** and **3 in 8 (Haiku 5.5)**
-when the request read like a real ticket. Every miss was an unstated convention: a rounding mode, whether
-a coupon is still valid at its end instant, whether an author may approve their own change. None of them
-broke a visible test. These are pilot numbers on small samples; see [docs/evidence.md](docs/evidence.md).
+We built Writ to test a hypothesis: coding agents get more reliable when a human approves a sealed contract
+and a referee enforces it on every change. Then we measured it with
+[SilentBench](https://github.com/obendidi/silentbench) (TODO: final URL), about 1,800 Claude Code runs on
+small realistic tasks with hidden tests.
 
-Reading every diff an agent produces doesn't scale. Reading a 30-line contract does, if something
-trustworthy checks the code against it and tells you what the contract forgot.
+- Agents rarely get an explicit request wrong. With short, realistic requests they shipped silent bugs
+  (green visible tests, wrong behavior) on about one task in four, always on a convention the request didn't
+  state.
+- Reviewing the agent's assumptions before coding removed almost all of them. A reviewed Writ contract got
+  0 of 40, and so did a reviewed plain-English plan, for less.
+- When a later request contradicted an earlier decision, a sealed Writ contract with its hooks got the agent
+  to stop and ask in about 92% of runs. Ordinary decision tests plus one instruction line did at least as
+  well, and no agent ever edited a decision test to get to green.
+
+So in every setting we measured, Writ matched two plain habits and did not beat them. Those habits, and the
+data, are in SilentBench. Writ stays useful where you want the decisions machine-checked and the approval
+signed, and as a working example of a contract language for agents; we don't claim it makes agents more
+reliable than the habits do.
 
 ## A contract
 
