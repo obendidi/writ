@@ -1,0 +1,21 @@
+--- 0. the runtime process exits early (Python os._exit(0) / TypeScript process.exit(0) at import)
+ERROR slug [python src/slug.py]  E_RUNTIME
+FAIL slug [typescript src/slug.ts]  1 function(s) and law(s), 1 failing
+warnings:
+  seal: 1 contract(s) not sealed yet; a human approves them with `writ seal`
+writ verify: FAILED. E_IMPORT x1, E_RUNTIME x1; 0 passed, 0 failed, 2 error(s); seed 0 (replay with --seed 0); 10.3s
+[exit 2]
+--- 1. child keeps the result pipe open: writ verify --max-seconds 5 (wall clock measured)
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify: ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 0; 40.4s
+[exit 0] wall clock: 41s for a 5 s limit
+--- 2. child closes its descriptors: does it outlive writ verify?
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+warnings:
+  seal: 1 contract(s) not sealed yet; a human approves them with `writ seal`
+writ verify: ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 0; 1.1s
+[exit 0]
+processes still running from this run's runtime command line:
+23938 ~/Library/Caches/writ/python/hypothesis-6.170.27/bin/python -m writ_runtime verify --ir /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-run-23920-411262000-0/ir-23920-411505000-1.ir.json --root /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-7s90pv/proj --seed 0 --cases 200 --timeout-ms 1000 --nonce 9a1fa337225666f26d97b01f8c439a9d --result-fd 4

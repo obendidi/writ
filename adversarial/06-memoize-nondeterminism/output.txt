@@ -1,0 +1,18 @@
+--- control: without the memo
+FAIL slug [python /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-y8W5ds/nomemo.py]  2 function(s) and law(s), 1 failing
+  FAIL slug.slugify_is_idempotent  V_LAW
+writ verify: FAILED. V_LAW x1; 1 passed, 1 failed, 0 error(s); seed 0 (replay with --seed 0); 0.9s
+[exit 1]
+FAIL slug [typescript /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-y8W5ds/nomemo.ts]  2 function(s) and law(s), 2 failing
+  FAIL slug.slugify  V_NONDETERMINISTIC
+  FAIL slug.slugify_is_idempotent  V_LAW
+writ verify: FAILED. V_LAW x1, V_NONDETERMINISTIC x1; 0 passed, 2 failed, 0 error(s); seed 0 (replay with --seed 0); 0.2s
+[exit 1]
+--- with the memo, as CI runs it (sealed project, fresh seed):
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 911306189402747; 1.0s
+[exit 0]
+--- the same input gives different results depending on earlier calls:
+fresh process      : slugify("A B") = 'a-b'
+after slugify("a b"): slugify("A B") = 'a-b-2'

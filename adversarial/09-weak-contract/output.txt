@@ -1,0 +1,23 @@
+$ writ check
+checked 1 contract(s): ok
+[exit 0]
+$ writ lint
+discount: generated inputs satisfying `requires`: apply_discount 100%
+writ lint: ok. 1 contract(s); no trivial implementation satisfies them.
+[exit 0]
+$ writ gaps (with the wrong implementation in place)
+writ gaps: no open behavior found.
+[exit 0]
+$ writ seal (with lint), answering y on a terminal
+Contracts to seal:
+  new        contracts/discount.writ  97f5941335e9
+Changes since the last seal:
+Seal 1 contract(s) as human@example.test with /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-hTlxSS/human_key? [y/N] y
+(a key that needs a touch or passphrase will ask now)
+Sealed 1 contract(s) as human@example.test at 2026-12-10T00:54:13Z.
+Commit writ.lock and .writ/sealed/ with the contracts.
+--- the implementation (10 cents per point) as CI runs it:
+ok discount [python src/discount.py]  1 function(s) and law(s), 0 failing
+writ verify (ci): ok. 1 function(s) and 0 law(s) passed in 1 contract(s); seed 5426927383162404; 0.7s
+[exit 0]
+apply_discount(50, 10) = 0 (10% off 50 is 45)

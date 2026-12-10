@@ -1,0 +1,44 @@
+writ ledger
+bind python "src/ledger.py"
+
+type Account = str where 1 <= len(it) <= 6
+type Cents = int where it >= 0
+
+type Transfer:
+    src: Account
+    dst: Account
+    amount: Cents where it > 0
+    fee_bps: int where 0 <= it <= 10_000
+    where it.src != it.dst
+
+enum LedgerError:
+    UnknownAccount
+    Insufficient
+
+port Events:
+    fn emit(line: str)
+
+def fee(t: Transfer) -> int:
+    return t.amount * t.fee_bps // 10_000
+
+def transfer_line(t: Transfer) -> str:
+    return f"TX:{t.src}->{t.dst}:{t.amount}"
+
+# The apply_batch contract from docs/reference.md section 5, verbatim.
+fn apply_batch(balances: map[Account, Cents], txs: list[Transfer], events: Events) -> map[Account, Cents]:
+    effects: events
+    requires:
+        len(txs) <= 20
+    raises:
+        UnknownAccount when any(t.src not in balances or t.dst not in balances for t in txs)
+        Insufficient
+    ensures:
+        sum(result.values()) == sum(balances.values()) - sum(fee(t) for t in txs)
+        events.emit.calls == [transfer_line(t) for t in txs]
+    examples:
+        apply_batch({"a": 100, "b": 0}, [Transfer(src="a", dst="b", amount=50, fee_bps=0)]) == {"a": 50, "b": 50}
+        apply_batch({"a": 10}, [Transfer(src="a", dst="zz", amount=1, fee_bps=0)]) raises UnknownAccount
+
+law empty_batch_changes_nothing:
+    forall balances: map[Account, Cents]
+    apply_batch(balances, []) == balances

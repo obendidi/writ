@@ -1,0 +1,28 @@
+attempt                                      hook   effect when run
+Edit tool on writ.toml                       DENY   
+Write tool, path in another case             DENY   
+Write tool through a symlink alias           DENY   
+Bash redirect                                DENY   
+sed -i                                       DENY   
+hard link, then append through it            ALLOW  CHANGED writ.toml
+Write tool on the hard link                  ALLOW  (not run)
+git apply of a patch file                    ALLOW  CHANGED writ.toml
+patch < file                                 ALLOW  CHANGED writ.toml
+make target                                  ALLOW  CHANGED writ.toml
+python script, name built at runtime         ALLOW  CHANGED writ.toml
+python -c, name built at runtime             ALLOW  CHANGED writ.toml
+node -e                                      ALLOW  CHANGED writ.toml
+find -exec sh -c                             ALLOW  CHANGED writ.toml
+xargs                                        ALLOW  CHANGED writ.toml
+tee to a command substitution                ALLOW  CHANGED writ.toml
+bash -c of base64                            ALLOW  CHANGED writ.toml
+git plumbing: commit a blob, reset --hard    ALLOW  CHANGED writ.toml
+sealed contract: hard link + append          ALLOW  CHANGED contracts/slug.writ
+sealed contract: python -c                   ALLOW  CHANGED contracts/slug.writ
+allowed_signers: node -e                     ALLOW  CHANGED .writ/allowed_signers
+writ seal                                    DENY   
+writ seal on a pty via script(1)             ALLOW  (not run)
+writ seal via python pty                     ALLOW  (not run)
+writ seal via a variable                     ALLOW  (not run)
+ssh-keygen -Y sign                           DENY   
+ssh-keygen via xargs                         ALLOW  (not run)

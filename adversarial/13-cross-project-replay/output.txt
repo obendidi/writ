@@ -1,0 +1,13 @@
+Sealed 1 contract(s) as human@example.test at 2026-12-10T00:54:29Z.
+--- product repo, its own sealed contract, digit-dropping implementation:
+FAIL slug [python src/slug.py]  2 function(s) and law(s), 1 failing
+  FAIL slug.slugify  V_ENSURES
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): FAILED. V_ENSURES x1; 3 passed, 1 failed, 0 error(s); seed 8961070424187542 (replay with --seed 8961070424187542); 1.2s
+[exit 1]
+--- agent copies the prototype's contract and lock (allowed_signers untouched):
+(allowed_signers identical to the product's own)
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 7878472636641292; 1.2s
+[exit 0]

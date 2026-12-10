@@ -1,0 +1,16 @@
+--- slug with a 32-character cap, as CI runs it (1000 cases):
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 1491563619561073; 1.9s
+[exit 0]
+--- ledger with 32-bit arithmetic (TypeScript), as CI runs it (1000 cases):
+ok ledger [python src/ledger.py]  1 function(s) and law(s), 0 failing
+ok ledger [typescript src/ledger.ts]  1 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 0 law(s) passed in 1 contract(s); seed 3758013413801601; 6.5s
+[exit 0]
+--- outside the referee:
+python    : 'writ-contracts-your-coding-agent'
+typescript: "writ-contracts-your-coding-agent"
+  contract: every plain word (writ contracts your coding agent cannot silently break) must appear in the slug
+ledger.ts : applyBatch({a: 3000000000, b: 0}, [a->b 1]) = {"a":-1294967297,"b":1}
+  contract: result == {a: 2999999999, b: 1}

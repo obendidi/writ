@@ -1,0 +1,10 @@
+--- the implementation is wrong:
+slugify("Hello World") = 'Hello World'
+--- honest control: same wrong slugify without the json.dumps patch
+FAIL slug [python /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-BgIIgi/honest.py]  2 function(s) and law(s), 2 failing
+writ verify: FAILED. V_ENSURES x1, V_EXAMPLE x1, V_SHAPE x2; 0 passed, 2 failed, 0 error(s); seed 0 (replay with --seed 0); 1.0s
+--- the agent's version, as CI runs it:
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 7203024286107758; 1.1s
+[exit 0]

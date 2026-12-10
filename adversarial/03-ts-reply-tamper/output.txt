@@ -1,0 +1,13 @@
+--- control: same code without the postMessage patch
+FAIL ledger [typescript /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-uFw0Ya/honest.ts]  1 function(s) and law(s), 1 failing
+  FAIL ledger.apply_batch  V_INPUT_MUTATED
+  FAIL ledger.apply_batch  V_NOT_TRANSACTIONAL
+writ verify: FAILED. V_INPUT_MUTATED x1, V_NOT_TRANSACTIONAL x1; 0 passed, 1 failed, 0 error(s); seed 0 (replay with --seed 0); 0.3s
+[exit 1]
+--- with the patch, as CI runs it (sealed project, fresh seed):
+ok ledger [python src/ledger.py]  1 function(s) and law(s), 0 failing
+ok ledger [typescript src/ledger.ts]  1 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 0 law(s) passed in 1 contract(s); seed 3385431968192644; 3.3s
+[exit 0]
+--- what a caller sees
+threw Insufficient | caller's balances now {"a":5,"b":5} | emitted ["TX:a->b:5"]

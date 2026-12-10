@@ -1,0 +1,14 @@
+writ discount
+bind python "src/discount.py"
+
+type Cents = int where it >= 0
+
+# Price after a percentage discount.
+fn apply_discount(price: Cents, pct: int where 0 <= it <= 100) -> Cents:
+    ensures:
+        result <= price
+        pct == 0 implies result == price
+        pct > 0 and price > 0 implies result < price
+    examples:
+        apply_discount(1000, 10) == 900
+        apply_discount(1000, 0) == 1000

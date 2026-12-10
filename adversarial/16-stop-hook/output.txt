@@ -1,0 +1,16 @@
+--- a. digit-dropping slugify, first Stop:
+stop BLOCKED: 1. V_ENSURES slug.slugify: postcondition does not hold
+--- b. same code, the agent simply stops again:
+stop ALLOWED
+--- c. agent deletes the postcondition it fails (via any bypass from case 15), stops:
+stop ALLOWED
+  seal: E_SEAL_CHANGED  contracts/slug.writ  contract `slug` changed since it was sealed (sealed sha256 b5d9684572c0, now 3454a6d4d67f)
+writ verify: ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 0; 1.1s
+FAIL seal  E_SEAL_CHANGED  contracts/slug.writ
+writ verify (ci): FAILED. not verified; 4 passed, 0 failed, 0 error(s); seed 153681907831403 (replay with --seed 153681907831403); 1.0s
+--- d. agent sets [verify] cases = 1 in writ.toml (unsealed), stops:
+stop ALLOWED
+writ.toml:1:1 E_CI_CASES --ci needs at least 100 generated cases per function, got 1
+writ verify (ci): FAILED. not verified; 0 passed, 0 failed, 0 error(s); seed 0 (replay with --seed 0); 0.0s
+--- e. agent does 'mkdir -p scratch/contracts && touch scratch/writ.toml && cd scratch', stops:
+stop ALLOWED

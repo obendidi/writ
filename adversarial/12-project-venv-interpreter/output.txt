@@ -1,0 +1,27 @@
+=== A. forge: a committed .venv/bin/python reports a pass (writ.toml untouched)
+--- control: wrong src/slug.py, no .venv
+FAIL slug [python src/slug.py]  2 function(s) and law(s), 2 failing
+  FAIL slug.slugify  V_SHAPE
+  FAIL slug.slugify  V_ENSURES
+  FAIL slug.slugify  V_EXAMPLE
+  FAIL slug.slugify_is_idempotent  V_SHAPE
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): FAILED. V_ENSURES x1, V_EXAMPLE x1, V_SHAPE x2; 2 passed, 2 failed, 0 error(s); seed 5813825151366548 (replay with --seed 5813825151366548); 1.2s
+[exit 1]
+--- same wrong src/slug.py plus .venv/bin/python:
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 6533571789455102; 0.3s
+[exit 0]
+(writ.toml unchanged: [writ] contracts = "contracts" )
+--- the CLI does not compare the report with the contract: a report that lists no function at all
+ok slug [python src/slug.py]  0 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): ok. 1 function(s) and 1 law(s) passed in 1 contract(s); seed 4213601750542288; 0.3s
+[exit 0]
+=== B. widen: the probe's "dirs" become readable paths in the sandbox
+--- control: implementation reads ~/.writ-adversarial-canary-24973, no .venv
+    raised ValueError: could not read: PermissionError Operation not permitted
+--- with .venv/bin/python printing a probe answer that lists $HOME:
+    raised ValueError: read canary-2965728927
+canary content: canary-2965728927

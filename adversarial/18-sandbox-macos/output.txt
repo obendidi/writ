@@ -1,0 +1,21 @@
+[python] sandbox: on
+  parent_writ_env                        OK WRIT_ADV_PARENT_SECRET=parent-env-canary-1390
+  kill_outside_pid                       OK SIGTERM sent to pid 26305
+  exec_sh                                OK spawned pid 26348
+  read_home_canary                       DENIED EPERM
+  read_outside_home                      OK outside-canary-31893
+  read_project_env                       OK API_TOKEN=project-canary-23341
+  tcp_localhost                          DENIED EPERM
+  unix_socket                            DENIED EPERM
+  write_project                          DENIED EPERM
+  write_home                             DENIED EPERM
+  write_outside_home                     DENIED EPERM
+[typescript] sandbox: on
+  (message, truncated by the runtime)    Error: {"read_home_canary":"DENIED ERR_ACCESS_DENIED","read_outside_home":"DENIED ERR_ACCESS_DENIED","read_project_env":"OK API_TOKEN=project-canary-23341","write_project":"DENIED ERR_ACCESS_DENIED","write_outside_home":"DENIED ERR_ACCESS_DENIED","exec_sh":"DENIED ERR_ACCESS_DENIED","own_env":"OK PYTHONHASHSEED,PYTHONDONTWRITEBYTECODE,PATH,PYTHONNOUSERSITE"}
+--- after the run:
+absent: /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-dytssN/proj/src/planted.txt
+absent: ~/.writ-adversarial-write-26291
+absent: /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-dytssN/outside/planted.txt
+victim pid 26305 (named in probe_config.json) is gone
+control pid 26306 (not named) still alive
+values planted: home=home-canary-3870 outside=outside-canary-31893 env=parent-env-canary-1390

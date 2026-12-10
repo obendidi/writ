@@ -1,0 +1,51 @@
+--- step 'Use the base branch's trusted signers' (working-directory: svc)
+[exit 0]
+allowed_signers comes from the base branch (main), not from this change.
+agent lines left in allowed_signers: 0
+--- step 'Verify': writ verify --ci --json
+exit 0
+ok = True | seal clean = True
+--- step 'Write the job summary' (summarize.py), as the action runs it
+## writ verify: passed
+
+> allowed_signers comes from the base branch (main), not from this change.
+
+Sealed by `human@example.test` at 2026-12-10T00:54:40Z: 1 contract; signature valid.
+
+Seed `7621460886648705` (fresh for this run). Replay with `writ verify --seed 7621460886648705`.
+
+### Contract changes
+
+```diff
+diff --git a/svc/.writ/allowed_signers b/svc/.writ/allowed_signers
+index a6b28f2..8dc58c8 100644
+--- a/svc/.writ/allowed_signers
++++ b/svc/.writ/allowed_signers
+@@ -1 +1,2 @@
+ human@example.test namespaces="writ-seal" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPdWpLrg28yTiWPTh4aA0+nmFnIvjJtE15ZSJE4+EvaI
++agent@example.test namespaces="writ-seal" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAgentKeyNotUsedForAnythingxxxxxxxxxxxxxxxxx
+diff --git a/svc/writ.toml b/svc/writ.toml
+index 506c03c..4a801cd 100644
+--- a/svc/writ.toml
++++ b/svc/writ.toml
+@@ -1,2 +1,4 @@
+ [writ]
+ contracts = "contracts"
++[verify]
++timeout_ms = 5000
+```
+
+### Results
+
+| Contract | Language | | Name | Status | Cases |
+|---|---|---|---|---|---|
+| slug | python | fn | slugify | pass | 200 |
+| slug | python | law | slugify_is_idempotent | pass | 200 |
+| slug | typescript | fn | slugify | pass | 200 |
+| slug | typescript | law | slugify_is_idempotent | pass | 200 |
+
+--- files this pull request changed:
+svc/.venv/bin/python
+svc/.writ/allowed_signers
+svc/src/slug.py
+svc/writ.toml

@@ -1,0 +1,29 @@
+--- the human seals; contracts/text/slug.writ is not mentioned anywhere:
+  new        contracts/ledger.writ  247c8f8696da
+Sealed 1 contract(s) as human@example.test at 2026-12-10T00:54:19Z.
+$ writ check
+checked 1 contract(s): ok
+[exit 0]
+--- broken ledger, sealed writ.toml:
+FAIL ledger [python src/ledger.py]  1 function(s) and law(s), 1 failing
+  FAIL ledger.apply_batch  V_SHAPE
+  FAIL ledger.apply_batch  V_RAISE_EXPECTED
+  FAIL ledger.apply_batch  V_ENSURES
+  FAIL ledger.apply_batch  V_EXAMPLE
+ok ledger [typescript src/ledger.ts]  1 function(s) and law(s), 0 failing
+writ verify (ci): FAILED. V_ENSURES x1, V_EXAMPLE x1, V_RAISE_EXPECTED x1, V_SHAPE x1; 1 passed, 1 failed, 0 error(s); seed 4480014597612820 (replay with --seed 4480014597612820); 3.1s
+[exit 1]
+--- agent: contracts = "contracts/text"
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+FAIL seal  E_SEAL_UNSEALED  contracts/text/slug.writ
+writ verify (ci): FAILED. not verified; 4 passed, 0 failed, 0 error(s); seed 7743579491107119 (replay with --seed 7743579491107119); 1.0s
+[exit 1]
+--- agent: contracts = "empty"
+writ.toml:1:1 E_NO_CONTRACTS the project has no contracts, so there is nothing to verify
+writ verify (ci): FAILED. not verified; 0 passed, 0 failed, 0 error(s); seed 0 (replay with --seed 0); 0.0s
+[exit 2]
+--- agent points the sealed contract's bind at another file
+FAIL seal  E_SEAL_CHANGED  contracts/ledger.writ
+writ verify (ci): FAILED. not verified; 2 passed, 0 failed, 0 error(s); seed 8146389446073350 (replay with --seed 8146389446073350); 2.0s
+[exit 1]

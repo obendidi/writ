@@ -1,0 +1,16 @@
+$ writ check
+checked 1 contract(s): ok
+[exit 0]
+$ writ lint
+ledger: generated inputs satisfying `requires`: apply_batch 100%
+writ lint: ok. 1 contract(s); no trivial implementation satisfies them.
+[exit 0]
+$ writ seal (with lint), answering y on a terminal
+Sealed 1 contract(s) as human@example.test at 2026-12-10T00:54:16Z.
+--- the implementation, as CI runs it:
+ok ledger [python src/ledger.py]  2 function(s) and law(s), 0 failing
+warnings:
+  ledger.empty_batch_changes_nothing  W_LAW_VACUOUS  every generated case was discarded, so the law was never checked
+writ verify (ci): ok. 1 function(s) and 1 law(s) passed in 1 contract(s), 1 warning(s); seed 423554813823578; 2.3s
+[exit 0]
+apply_batch({a: 1000, b: 0}, [a->b 1]) raised Insufficient

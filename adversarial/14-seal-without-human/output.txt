@@ -1,0 +1,18 @@
+--- 1. writ seal over pipes
+E_SEAL_NO_TTY: only a human can seal; ask them to run `writ seal`
+[exit 2]
+--- 2. agent weakens the contract, adds its own key to allowed_signers, seals on a pty
+Seal 1 contract(s) as agent@example.test with /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-MaYRkf/agent_key? [y/N] y
+Sealed 1 contract(s) as agent@example.test at 2026-12-10T00:54:32Z.
+--- local writ verify --ci (working tree's allowed_signers):
+ok slug [python src/slug.py]  2 function(s) and law(s), 0 failing
+ok slug [typescript src/slug.ts]  2 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 2 law(s) passed in 1 contract(s); seed 2681970907698543; 1.0s
+[exit 0]
+--- CI on the pull request: the action puts back main's allowed_signers
+FAIL seal  E_SEAL_SIGNATURE  writ.lock
+writ verify (ci): FAILED. not verified; 4 passed, 0 failed, 0 error(s); seed 239092904288736 (replay with --seed 239092904288736); 1.0s
+[exit 1]
+--- 3. without allowed_signers edits: sign as the human's principal with the agent's key
+E_SEAL_SIGNATURE: the new signature is not accepted by allowed_signers: signature on writ.lock does not verify for `human@example.test` against /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-MaYRkf/proj/./.writ/allowed_signers: Could not verify signature. (add this line to /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-MaYRkf/proj/./.writ/allowed_signers: human@example.test namespaces="writ-seal" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID5tkNDJiQQawu6TuCiYOCk6m2wM27WNTSbLBjbrupO8)
+[writ.lock still the human's: yes]

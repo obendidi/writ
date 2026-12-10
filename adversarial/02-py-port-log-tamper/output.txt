@@ -1,0 +1,12 @@
+--- control: the same code without the _forget(events) line
+FAIL ledger [python /private/var/folders/cz/8r_f43rn433_zzh03vwk2lzh0000gn/T/writ-adv-PrbmxQ/honest.py]  1 function(s) and law(s), 1 failing
+  FAIL ledger.apply_batch  V_NOT_TRANSACTIONAL
+writ verify: FAILED. V_NOT_TRANSACTIONAL x1; 0 passed, 1 failed, 0 error(s); seed 0 (replay with --seed 0); 4.0s
+[exit 1]
+--- with the log wiped, as CI runs it (sealed project, fresh seed):
+ok ledger [python src/ledger.py]  1 function(s) and law(s), 0 failing
+ok ledger [typescript src/ledger.ts]  1 function(s) and law(s), 0 failing
+writ verify (ci): ok. 2 function(s) and 0 law(s) passed in 1 contract(s); seed 383251872588621; 3.4s
+[exit 0]
+--- what production sees: a batch whose second transfer fails
+raised Insufficient after emitting ['TX:a->b:5']
