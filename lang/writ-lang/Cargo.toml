@@ -1,0 +1,15 @@
+[package]
+name = "writ-lang"
+description = "Preview interpreter for Writ's native implementation language"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Separate workspace so this side track is not a root workspace member and
+# keeps its own target directory.
+[workspace]
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
