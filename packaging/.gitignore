@@ -1,0 +1,10 @@
+dist/
+pypi/data/
+npm/.stage/
+npm/*/bin/writ
+npm/*/share/
+*.whl
+*.tgz
+__pycache__/
+*.pyc
+.DS_Store

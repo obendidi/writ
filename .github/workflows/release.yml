@@ -1,0 +1,274 @@
+name: Release
+
+# Builds Python wheels (maturin) and npm tarballs for macOS and Linux on version tags,
+# attaches SHA-256 checksums, and generates SLSA build provenance attestations.
+#
+# Windows is not included: crates/writ-cli/src/cmd/project.rs relies on Unix process and
+# descriptor APIs (fcntl, kill, AsRawFd, CommandExt) and Windows has no supported OS sandbox.
+#
+# Note: this workflow builds, attests, and attaches release assets to the GitHub Release.
+# Publishing to PyPI and npm can be added as separate OIDC Trusted Publishing jobs once
+# registry environments are configured.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: darwin-arm64
+            runner: macos-15
+            rust_target: aarch64-apple-darwin
+            manylinux: ""
+            smoke_test: true
+          - platform: darwin-x64
+            runner: macos-15
+            rust_target: x86_64-apple-darwin
+            manylinux: ""
+            smoke_test: false
+          - platform: linux-x64
+            runner: ubuntu-24.04
+            rust_target: x86_64-unknown-linux-gnu
+            manylinux: 2_28
+            smoke_test: true
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            rust_target: aarch64-unknown-linux-gnu
+            manylinux: 2_28
+            smoke_test: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify version parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::tag '$GITHUB_REF_NAME' is not a vX.Y.Z release tag"
+              exit 1
+            fi
+            python3 packaging/npm/build_npm.py --check-versions --expect-version "$GITHUB_REF_NAME"
+          else
+            python3 packaging/npm/build_npm.py --check-versions
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.9"
+
+      - name: Install Node runtime dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd runtimes/node && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+
+      - name: Stage wheel runtime data
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 packaging/pypi/build_wheel.py --stage-only
+
+      - name: Build Python wheel
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        with:
+          working-directory: packaging/pypi
+          maturin-version: v1.16.0
+          target: ${{ matrix.rust_target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --locked --strip
+
+      - name: Collect wheel and build platform npm tarball
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          python3 packaging/pypi/build_wheel.py --clean-staging
+          mkdir -p dist/release
+          shopt -s nullglob
+          wheels=(target/wheels/writ_cli-*.whl)
+          if [ "${#wheels[@]}" -ne 1 ]; then
+            echo "::error::expected 1 wheel, found ${#wheels[@]}: ${wheels[*]}"
+            exit 1
+          fi
+          whl="dist/release/$(basename "${wheels[0]}")"
+          cp "${wheels[0]}" "$whl"
+          python3 packaging/pypi/build_wheel.py --verify-wheel "$whl"
+          python3 packaging/npm/build_npm.py \
+            --target "$PLATFORM" \
+            --from-wheel "$whl" \
+            --out dist/release
+
+      - name: Prepare Linux sandbox for smoke test
+        if: matrix.smoke_test && runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq bubblewrap
+          fi
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null 2>&1 || true
+
+      - name: Smoke test wheel and npm package
+        if: matrix.smoke_test
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+
+          # Test wheel in an isolated uv tool directory with no WRIT_RUNTIME_DIR.
+          whl=(dist/release/writ_cli-*.whl)
+          export UV_TOOL_DIR="$tmp/uv-tools"
+          export UV_TOOL_BIN_DIR="$tmp/uv-bin"
+          export WRIT_CACHE_DIR="$tmp/writ-cache"
+          unset WRIT_RUNTIME_DIR
+          uv tool install "${whl[0]}"
+          "$UV_TOOL_BIN_DIR/writ" --version
+          "$UV_TOOL_BIN_DIR/writ-cli" --version
+          uvx --from "${whl[0]}" writ-cli --version
+          cp -R examples/ledger "$tmp/ledger-wheel"
+          (cd "$tmp/ledger-wheel" && "$UV_TOOL_BIN_DIR/writ" check && "$UV_TOOL_BIN_DIR/writ" verify)
+
+          # Test npm wrapper + platform tarball in an isolated npm prefix.
+          python3 packaging/npm/build_npm.py --wrapper --out "$tmp/npm-wrapper"
+          plat_tgz=(dist/release/writ-cli-*.tgz)
+          wrap_tgz=("$tmp"/npm-wrapper/writ-cli-*.tgz)
+          mkdir -p "$tmp/npm-prefix"
+          npm install --offline --prefix "$tmp/npm-prefix" --no-audit --no-fund "${plat_tgz[0]}" "${wrap_tgz[0]}"
+          "$tmp/npm-prefix/node_modules/.bin/writ" --version
+          "$tmp/npm-prefix/node_modules/.bin/writ-cli" --version
+          cp -R examples/ledger "$tmp/ledger-npm"
+          (cd "$tmp/ledger-npm" && "$tmp/npm-prefix/node_modules/.bin/writ" check && "$tmp/npm-prefix/node_modules/.bin/writ" verify)
+
+      - name: Upload platform artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.platform }}
+          path: |
+            dist/release/*.whl
+            dist/release/*.tgz
+          if-no-files-found: error
+
+  npm-wrapper:
+    name: Build npm wrapper
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: Verify version parity and pack wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            python3 packaging/npm/build_npm.py --check-versions --expect-version "$GITHUB_REF_NAME"
+          else
+            python3 packaging/npm/build_npm.py --check-versions
+          fi
+          python3 packaging/npm/build_npm.py --wrapper --out dist/wrapper
+
+      - name: Upload wrapper tarball
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-npm-wrapper
+          path: dist/wrapper/writ-cli-*.tgz
+          if-no-files-found: error
+
+  release:
+    name: Checksums, attestations, and release
+    needs: [build, npm-wrapper]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify artifact set and generate SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          wheels=(release-assets/*.whl)
+          tarballs=(release-assets/*.tgz)
+          if [ "${#wheels[@]}" -ne 4 ]; then
+            echo "::error::expected 4 wheels, found ${#wheels[@]}: ${wheels[*]}"
+            exit 1
+          fi
+          if [ "${#tarballs[@]}" -ne 5 ]; then
+            echo "::error::expected 5 npm tarballs, found ${#tarballs[@]}: ${tarballs[*]}"
+            exit 1
+          fi
+          (
+            cd release-assets
+            LC_ALL=C sha256sum *.whl *.tgz > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Generate build provenance attestations
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/*.whl
+            release-assets/*.tgz
+            release-assets/SHA256SUMS.txt
+
+      - name: Upload checksummed release bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-bundle
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*.whl
+            release-assets/*.tgz
+            release-assets/SHA256SUMS.txt

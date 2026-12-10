@@ -1,0 +1,24 @@
+{
+  "name": "writ-cli-darwin-x64",
+  "version": "0.1.0",
+  "description": "Prebuilt writ binary and runtimes for macOS x64",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/obendidi/writ",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/obendidi/writ.git",
+    "directory": "packaging/npm/writ-cli-darwin-x64"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "bin/",
+    "share/",
+    "README.md"
+  ],
+  "preferUnplugged": true
+}

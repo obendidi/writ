@@ -1,0 +1,47 @@
+{
+  "name": "writ-cli",
+  "version": "0.1.0",
+  "description": "Contracts your coding agent can't silently break",
+  "license": "Apache-2.0",
+  "type": "module",
+  "homepage": "https://github.com/obendidi/writ",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/obendidi/writ.git",
+    "directory": "packaging/npm/writ-cli"
+  },
+  "bugs": {
+    "url": "https://github.com/obendidi/writ/issues"
+  },
+  "keywords": [
+    "contracts",
+    "verification",
+    "property-based-testing",
+    "cli"
+  ],
+  "bin": {
+    "writ": "bin/writ.mjs",
+    "writ-cli": "bin/writ.mjs"
+  },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "cpu": [
+    "arm64",
+    "x64"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "optionalDependencies": {
+    "writ-cli-darwin-arm64": "0.1.0",
+    "writ-cli-darwin-x64": "0.1.0",
+    "writ-cli-linux-x64": "0.1.0",
+    "writ-cli-linux-arm64": "0.1.0"
+  }
+}

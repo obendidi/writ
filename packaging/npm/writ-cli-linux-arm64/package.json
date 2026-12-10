@@ -1,0 +1,27 @@
+{
+  "name": "writ-cli-linux-arm64",
+  "version": "0.1.0",
+  "description": "Prebuilt writ binary and runtimes for Linux arm64 (glibc 2.28+)",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/obendidi/writ",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/obendidi/writ.git",
+    "directory": "packaging/npm/writ-cli-linux-arm64"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "libc": [
+    "glibc"
+  ],
+  "files": [
+    "bin/",
+    "share/",
+    "README.md"
+  ],
+  "preferUnplugged": true
+}
