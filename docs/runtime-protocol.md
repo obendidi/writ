@@ -28,6 +28,9 @@ One JSON object per contract module:
 - Declarations are the serde serialization of the AST types (`TypeDecl`, `EnumDecl`, `PortDecl`, `DefDecl`,
   `FnDecl`, `LawDecl`). Tables include every name visible in the module, imported ones included; `origins`
   says which module each came from. Names are unique within a module's scope (the checker guarantees it).
+- Declarations imported from another module keep the spans and ExprIds of their own file. ExprIds are
+  unique only within one source file, so runtimes must not key caches on ExprId alone (use the object, or
+  `origins[name]` plus the id); a span's line refers to the file of the module in `origins`.
 - The IR is only emitted for contracts that pass `writ check` with no errors, so runtimes may assume names
   resolve, arities match, and expressions are well typed.
 - Serde encodings to know:
