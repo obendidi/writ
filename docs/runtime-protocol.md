@@ -93,6 +93,7 @@ The runtime writes exactly one line to the result fd and closes it:
       "status": "pass",
       "cases": 200,
       "discarded": 3,
+      "returned": 141,
       "duration_ms": 812,
       "violations": [],
       "warnings": []
@@ -105,6 +106,9 @@ The runtime writes exactly one line to the result fd and closes it:
 }
 ```
 
+- `returned`: how many executed cases returned normally (did not raise). `writ verify --ci` fails a function
+  that has `ensures` clauses when `returned` is 0, because its postconditions were never evaluated, and
+  treats a missing `returned` as a malformed report.
 - `warnings`: `{"code", "message"}` entries that do not fail the run, e.g. `W_LAW_VACUOUS` (every case
   discarded) or `W_REQUIRES_RESTRICTIVE`. A function or law with only warnings has status `pass`.
 - `status`: `pass`, `fail` (one or more violations), or `error` (could not run: missing function, import
