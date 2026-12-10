@@ -517,3 +517,49 @@ def test_maps_render_with_sorted_keys():
     from writ_runtime.render import render
 
     assert render({"b": 1, "a": 2}) == '{"a": 2, "b": 1}'
+
+
+def test_returned_counts_and_never_returning_functions(project):
+    contract = """
+        enum Err:
+            Nope
+        fn f(x: int) -> int:
+            raises:
+                Nope
+            ensures:
+                result == x
+        """
+    report = verify(project(contract, ERR + "def f(x):\n    raise E('Nope')\n"))
+    f = only_fn(report)
+    assert f["returned"] == 0 and f["status"] == "pass"
+    assert [w["code"] for w in f["warnings"]] == ["W_NO_RETURN"]
+    report = verify(project(contract, "def f(x):\n    return x\n", module="ok", impl_path="src/ok.py"))
+    f = only_fn(report)
+    assert f["returned"] == f["cases"] > 0 and f["warnings"] == []
+
+
+def test_introspection_scan():
+    from writ_runtime.introspection import scan
+
+    source = (
+        "import sys, os, gc, inspect\n"
+        "from os import environ\n"
+        "def f(x):\n"
+        "    if 'writ_runtime' in sys.modules:\n"
+        "        return 1\n"
+        "    frame = sys._getframe(1).f_back\n"
+        "    env = environ.get('CI')\n"
+        "    return open('/proc/self/cmdline').read()\n"
+        "def g(fn):\n"
+        "    return fn.__closure__[0].cell_contents\n"
+    )
+    found = {(f.line, f.what, f.function) for f in scan(source)}
+    whats = {w for _l, w, _f in found}
+    assert (4, "reads `sys.modules`", "f") in found
+    assert (4, "mentions 'writ_runtime'", "f") in found
+    assert (1, "uses the garbage collector's object lists (`gc`)", None) in found
+    assert "reads stack frames (`sys._getframe`)" in whats and "walks stack frames (`f_back`)" in whats
+    assert (7, "reads the environment (`os.environ`)", "f") in found
+    assert (8, "reads `/proc/self/cmdline`", "f") in found
+    assert (10, "reads a function's closure (`__closure__`)", "g") in found
+    assert scan("def f(x):\n    return x + 1\n") == []

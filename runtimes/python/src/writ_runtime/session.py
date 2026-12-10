@@ -192,6 +192,7 @@ class Session:
         self._whens: dict = {}
         self._targets: dict = {}
         self._pool_cache: dict = {}
+        self._example_keys: dict = {}
 
     # ---- implementation lookup ---------------------------------------------------------------
 
@@ -497,6 +498,31 @@ class Session:
                 )
         return o, vs
 
+    def example_inputs(self, spec) -> set:
+        """Rendered argument tuples of this function's own examples (cases on them prove nothing new)."""
+        out = self._example_keys.get(spec.name)
+        if out is None:
+            out = set()
+            for ex in spec.decl.get("examples", []):
+                for call in _calls_in(ex["expr"]):
+                    if call["func"]["name"] != spec.name:
+                        continue
+                    pos = [a for a in call["args"] if a.get("name") is None]
+                    kws = {a["name"]["name"]: a for a in call["args"] if a.get("name") is not None}
+                    values = []
+                    for i, p in enumerate(spec.value_params):
+                        node = pos[i] if i < len(pos) else kws.get(p.name)
+                        if node is None:
+                            break
+                        try:
+                            values.append(self.c.compiler.compile(node["value"], frozenset())({"@ctx": NO_CALLS}))
+                        except Exception:  # noqa: BLE001 - an example we cannot evaluate is skipped
+                            break
+                    else:
+                        out.add(render(tuple(values)))
+            self._example_keys[spec.name] = out
+        return out
+
     def check(self, case: Case) -> list[Violation]:
         spec, args, ps, o = case.spec, case.args, case.port_states, case.outcome
         vs: list[Violation] = []
@@ -645,6 +671,7 @@ class Session:
             "cases": 0,
             "discarded": 0,
             "duration_ms": 0,
+            "returned": 0,
             "violations": [],
             "warnings": [],
         }
@@ -660,6 +687,15 @@ class Session:
         stats, firsts = self.explore(spec, impl)
         entry["cases"] = stats["accepted"]
         entry["discarded"] = stats["rejected"]
+        entry["returned"] = stats["returned"]
+        if spec.ensures and stats["accepted"] and not stats["returned"]:
+            entry["warnings"].append(
+                {
+                    "code": "W_NO_RETURN",
+                    "message": f"none of the {stats['accepted']} generated cases returned normally, so `ensures` was "
+                    "never evaluated",
+                }
+            )
         tried = stats["accepted"] + stats["rejected"]
         if spec.requires and tried and stats["accepted"] / tried < RESTRICTIVE:
             entry["warnings"].append(
@@ -687,16 +723,21 @@ class Session:
         return entry
 
     def explore(self, spec, impl):
-        stats = {"accepted": 0, "rejected": 0}
+        stats = {"accepted": 0, "rejected": 0, "returned": 0}
         firsts: dict[str, Violation] = {}
+
+        examples = self.example_inputs(spec)
 
         def body(data):
             args, ps = self.draw_inputs(spec, data)
             if not self.requires_hold(spec, args, ps):
                 stats["rejected"] += 1
                 reject()
-            _o, vs = self.run_case(spec, impl, args, ps, GenResponder(self.builder, data))
+            o, vs = self.run_case(spec, impl, args, ps, GenResponder(self.builder, data))
             stats["accepted"] += 1
+            key = render(tuple(args[p.name] for p in spec.value_params))
+            if o.kind == "return" and o.shape_error is None and key not in examples:
+                stats["returned"] += 1
             for v in vs:
                 firsts.setdefault(v.code, v)
 

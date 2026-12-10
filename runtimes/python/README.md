@@ -48,6 +48,13 @@ report = api.gaps(ir, root, seed=0, cases=200, max_per_fn=3)
 4. **Checks** (`session.py`). Every check of reference §5.2 plus `requires`, `raises` (`when` evaluated
    after the call), `ensures`, `on raise`, examples, and laws. Determinism is checked by re-running the
    case with the recorded port responses.
+   Each function entry reports `returned`: the generated cases that returned normally on an input other
+   than an example's own (an implementation that memorizes the examples returns on those and raises
+   elsewhere). When it is 0 for a function with `ensures`, the entry warns `W_NO_RETURN`; the CLI fails
+   `--ci` on it, since the postconditions never ran on a generated input.
+   The bound file is also read statically for code that inspects its environment (`sys.modules`, frames,
+   `gc`, closures, `os.environ`, `/proc`, names like `writ` or `hypothesis`); each line found is a
+   `W_INTROSPECTION` warning on the functions it belongs to (`introspection.py`).
 5. **Shrinking** (`engine.py`). A first pass runs all cases and records the first case per violation
    code. Each code is then searched again with the same seed and shrunk by Hypothesis, so a report has
    at most one violation per code per function, each minimal. Timeouts and nondeterminism are reported

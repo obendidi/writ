@@ -96,6 +96,7 @@ def verify(
                     "cases": 0,
                     "discarded": 0,
                     "duration_ms": 0,
+                    "returned": 0,
                     "violations": [],
                     "warnings": [],
                 }
@@ -112,8 +113,34 @@ def verify(
         report["functions"].append(session.verify_fn(name))
     for name in laws:
         report["laws"].append(session.verify_law(name))
+    _add_introspection_warnings(report, c, prep.path, prep.display)
     report["errors"] = session.errors
     return report
+
+
+def _add_introspection_warnings(report: dict, c: Contract, path: str, display: str):
+    """W_INTROSPECTION on the function entries whose code (or the module's shared code) looks at the
+    process it runs in."""
+    from .introspection import scan
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            source = f.read()
+    except OSError:
+        return
+    impl_names = {c.impl_name(e["name"]): e for e in report["functions"]}
+    for finding in scan(source):
+        targets = [impl_names[finding.function]] if finding.function in impl_names else list(impl_names.values())
+        for entry in targets:
+            entry["warnings"].append(
+                {
+                    "code": "W_INTROSPECTION",
+                    "message": f"{display}:{finding.line} {finding.what}; code that inspects its environment can "
+                    "behave differently under verification",
+                    "file": display,
+                    "line": finding.line,
+                }
+            )
 
 
 def lint(ir: dict, root: str, seed: int = 0, cases: int = 200, timeout_ms: int = 1000, only: list[str] | None = None) -> dict:
