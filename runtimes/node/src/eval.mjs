@@ -1182,3 +1182,419 @@ export function evalExpr(expr, ctx, options = null) {
       throw new WritEvalError(`Unsupported expression kind '${expr.e}'`, span);
   }
 }
+
+export function collectNames(expr, out = new Set()) {
+  if (!expr || typeof expr !== "object") return out;
+  switch (expr.e) {
+    case "name":
+      out.add(expr.name);
+      return out;
+    case "f_str":
+      for (const p of expr.parts) {
+        if (p.p === "expr") collectNames(p.expr, out);
+      }
+      return out;
+    case "list":
+    case "set":
+    case "tuple":
+      for (const it of expr.items) collectNames(it, out);
+      return out;
+    case "map":
+      for (const en of expr.entries) {
+        collectNames(en.key, out);
+        collectNames(en.value, out);
+      }
+      return out;
+    case "call":
+      collectNames(expr.func, out);
+      for (const a of expr.args) collectNames(a.value, out);
+      return out;
+    case "attr":
+      return collectNames(expr.obj, out);
+    case "index":
+      collectNames(expr.obj, out);
+      return collectNames(expr.index, out);
+    case "slice":
+      collectNames(expr.obj, out);
+      if (expr.lo) collectNames(expr.lo, out);
+      if (expr.hi) collectNames(expr.hi, out);
+      return out;
+    case "unary":
+      return collectNames(expr.operand, out);
+    case "binary":
+      collectNames(expr.left, out);
+      return collectNames(expr.right, out);
+    case "compare":
+      collectNames(expr.first, out);
+      for (const [, r] of expr.rest) collectNames(r, out);
+      return out;
+    case "if_else":
+      collectNames(expr.cond, out);
+      collectNames(expr.then, out);
+      return collectNames(expr.otherwise, out);
+    case "comp":
+      collectNames(expr.elt, out);
+      if (expr.value) collectNames(expr.value, out);
+      for (const c of expr.clauses) {
+        collectNames(c.iter, out);
+        for (const cd of c.conds) collectNames(cd, out);
+      }
+      return out;
+    case "is":
+      return collectNames(expr.operand, out);
+    default:
+      return out;
+  }
+}
+
+export function exprMentionsFn(expr, ir) {
+  if (!ir?.fns) return false;
+  const names = collectNames(expr);
+  for (const n of names) {
+    if (Object.prototype.hasOwnProperty.call(ir.fns, n)) return true;
+  }
+  return false;
+}
+
+async function evalCompClausesAsync(clauses, idx, ctx, span, outCtxs) {
+  if (idx >= clauses.length) {
+    outCtxs.push(ctx);
+    return;
+  }
+  const clause = clauses[idx];
+  const iterVal = await evalExprAsync(clause.iter, ctx);
+  for (const item of toIterable(iterVal, clause.iter.span || span)) {
+    const nextLocals = { ...ctx.locals };
+    bindTarget(clause.target, item, nextLocals, span);
+    const nextCtx = { ...ctx, locals: nextLocals };
+    let ok = true;
+    for (const cond of clause.conds) {
+      if (!(await evalExprAsync(cond, nextCtx))) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      await evalCompClausesAsync(clauses, idx + 1, nextCtx, span, outCtxs);
+    }
+  }
+}
+
+async function evalBlockAsync(block, ctx, mutableState = null) {
+  const locals = { ...ctx.locals };
+  const blockCtx = { ...ctx, locals };
+  for (const stmt of block.stmts) {
+    if (stmt.s === "assign") {
+      const val = await evalExprAsync(stmt.value, blockCtx);
+      const name = stmt.target.name;
+      if (mutableState && Object.prototype.hasOwnProperty.call(mutableState, name)) {
+        mutableState[name] = val;
+        locals[name] = val;
+      } else {
+        locals[name] = val;
+      }
+    } else if (stmt.s === "return") {
+      return await evalExprAsync(stmt.value, blockCtx);
+    }
+  }
+  return null;
+}
+
+async function callDefAsync(defName, posArgs, kwArgs, ctx, span) {
+  const defDecl = ctx.ir.defs?.[defName];
+  if (!defDecl) {
+    throw new WritEvalError(`Unknown def '${defName}'`, span);
+  }
+  const locals = {};
+  for (let i = 0; i < defDecl.params.length; i++) {
+    const pName = defDecl.params[i].name.name;
+    if (i < posArgs.length) {
+      locals[pName] = posArgs[i];
+    } else if (kwArgs && Object.prototype.hasOwnProperty.call(kwArgs, pName)) {
+      locals[pName] = kwArgs[pName];
+    } else {
+      throw new WritEvalError(`Missing argument '${pName}' for def '${defName}'`, span);
+    }
+  }
+  return await evalBlockAsync(defDecl.body, {
+    ir: ctx.ir,
+    locals,
+    params: {},
+    oldParams: {},
+    fnCaller: ctx.fnCaller,
+  });
+}
+
+// Async evaluator supporting async `ctx.fnCaller` (used when calling implementations in
+// `examples:`, `laws:`, or any contract expression referencing a contract `fn`).
+export async function evalExprAsync(expr, ctx, options = null) {
+  if (!ctx.fnCaller || !exprMentionsFn(expr, ctx.ir)) {
+    return evalExpr(expr, ctx, options);
+  }
+  const span = expr.span;
+  switch (expr.e) {
+    case "f_str": {
+      let out = "";
+      for (const part of expr.parts) {
+        if (part.p === "lit") out += part.text;
+        else out += formatFStrValue(await evalExprAsync(part.expr, ctx));
+      }
+      return out;
+    }
+    case "list": {
+      const out = [];
+      for (const it of expr.items) out.push(await evalExprAsync(it, ctx));
+      return out;
+    }
+    case "set": {
+      const out = [];
+      for (const it of expr.items) out.push(await evalExprAsync(it, ctx));
+      return makeSet(out);
+    }
+    case "map": {
+      const entries = [];
+      for (const entry of expr.entries) {
+        entries.push([await evalExprAsync(entry.key, ctx), await evalExprAsync(entry.value, ctx)]);
+      }
+      return makeMap(entries);
+    }
+    case "tuple": {
+      const out = [];
+      for (const it of expr.items) out.push(await evalExprAsync(it, ctx));
+      return makeTuple(out);
+    }
+    case "unary": {
+      const operand = await evalExprAsync(expr.operand, ctx);
+      if (expr.op === "not") return !operand;
+      if (expr.op === "neg") {
+        if (typeof operand === "bigint" || typeof operand === "number") return -operand;
+        throw new WritEvalError(`bad operand type for unary -: ${typeLabel(operand)}`, span);
+      }
+      throw new WritEvalError(`Unknown unary operator '${expr.op}'`, span);
+    }
+    case "binary": {
+      if (expr.op === "and") {
+        const lv = await evalExprAsync(expr.left, ctx, options);
+        if (!lv) return false;
+        return Boolean(await evalExprAsync(expr.right, ctx, options));
+      }
+      if (expr.op === "or") {
+        const lv = await evalExprAsync(expr.left, ctx);
+        if (lv) return true;
+        return Boolean(await evalExprAsync(expr.right, ctx));
+      }
+      if (expr.op === "implies") {
+        const lv = await evalExprAsync(expr.left, ctx);
+        if (!lv) return true;
+        return Boolean(await evalExprAsync(expr.right, ctx, options));
+      }
+      const a = await evalExprAsync(expr.left, ctx);
+      const b = await evalExprAsync(expr.right, ctx);
+      return evalExpr(
+        {
+          id: expr.id,
+          span,
+          e: "binary",
+          op: expr.op,
+          left: { id: 0, span, e: "name", name: "__a" },
+          right: { id: 0, span, e: "name", name: "__b" },
+        },
+        { ...ctx, locals: { ...(ctx.locals || {}), __a: a, __b: b } }
+      );
+    }
+    case "compare": {
+      let left = await evalExprAsync(expr.first, ctx);
+      for (const [op, rhsExpr] of expr.rest) {
+        const right = await evalExprAsync(rhsExpr, ctx);
+        const ok = evalSingleCompare(op, left, right, rhsExpr.span || span);
+        if (!ok) {
+          if (options?.captureDetail) {
+            options.detail = {
+              left: renderValue(left),
+              right: renderValue(right),
+            };
+          }
+          return false;
+        }
+        left = right;
+      }
+      return true;
+    }
+    case "if_else": {
+      const cond = await evalExprAsync(expr.cond, ctx);
+      return cond ? await evalExprAsync(expr.then, ctx, options) : await evalExprAsync(expr.otherwise, ctx, options);
+    }
+    case "comp": {
+      const ctxs = [];
+      await evalCompClausesAsync(expr.clauses, 0, ctx, span, ctxs);
+      if (expr.kind === "list" || expr.kind === "gen") {
+        const out = [];
+        for (const itemCtx of ctxs) out.push(await evalExprAsync(expr.elt, itemCtx));
+        return out;
+      }
+      if (expr.kind === "set") {
+        const out = [];
+        for (const itemCtx of ctxs) out.push(await evalExprAsync(expr.elt, itemCtx));
+        return makeSet(out);
+      }
+      if (expr.kind === "map") {
+        const entries = [];
+        for (const itemCtx of ctxs) {
+          entries.push([await evalExprAsync(expr.elt, itemCtx), await evalExprAsync(expr.value, itemCtx)]);
+        }
+        return makeMap(entries);
+      }
+      throw new WritEvalError(`Unknown comprehension kind '${expr.kind}'`, span);
+    }
+    case "is": {
+      const val = await evalExprAsync(expr.operand, ctx);
+      return isVariant(val) && val.tag === expr.variant.name;
+    }
+    case "attr": {
+      const obj = await evalExprAsync(expr.obj, ctx);
+      return evalExpr(
+        { id: expr.id, span, e: "attr", obj: { id: 0, span, e: "name", name: "__o" }, name: expr.name },
+        { ...ctx, locals: { ...(ctx.locals || {}), __o: obj } }
+      );
+    }
+    case "index": {
+      const obj = await evalExprAsync(expr.obj, ctx);
+      const idx = await evalExprAsync(expr.index, ctx);
+      return evalExpr(
+        {
+          id: expr.id,
+          span,
+          e: "index",
+          obj: { id: 0, span, e: "name", name: "__o" },
+          index: { id: 0, span, e: "name", name: "__i" },
+        },
+        { ...ctx, locals: { ...(ctx.locals || {}), __o: obj, __i: idx } }
+      );
+    }
+    case "slice": {
+      const obj = await evalExprAsync(expr.obj, ctx);
+      const loVal = expr.lo ? await evalExprAsync(expr.lo, ctx) : null;
+      const hiVal = expr.hi ? await evalExprAsync(expr.hi, ctx) : null;
+      return evalExpr(
+        {
+          id: expr.id,
+          span,
+          e: "slice",
+          obj: { id: 0, span, e: "name", name: "__o" },
+          lo: expr.lo ? { id: 0, span, e: "name", name: "__lo" } : null,
+          hi: expr.hi ? { id: 0, span, e: "name", name: "__hi" } : null,
+        },
+        { ...ctx, locals: { ...(ctx.locals || {}), __o: obj, __lo: loVal, __hi: hiVal } }
+      );
+    }
+    case "call": {
+      if (expr.func.e === "name" && expr.func.name === "old") {
+        if (expr.args.length !== 1) throw new WritEvalError("old() expects exactly 1 argument", span);
+        const oldParams = {};
+        if (ctx.params) {
+          for (const [k, v] of Object.entries(ctx.params)) {
+            if (isWritObj(v, "port_view")) oldParams[k] = { ...v, state: v.oldState };
+            else if (ctx.oldParams && Object.prototype.hasOwnProperty.call(ctx.oldParams, k)) oldParams[k] = ctx.oldParams[k];
+            else oldParams[k] = v;
+          }
+        }
+        return await evalExprAsync(expr.args[0].value, { ...ctx, params: oldParams });
+      }
+
+      // Lazy short-circuiting for all(gen) and any(gen) when generator body calls a contract fn
+      if (
+        expr.func.e === "name" &&
+        (expr.func.name === "all" || expr.func.name === "any") &&
+        expr.args.length === 1 &&
+        !expr.args[0].name &&
+        expr.args[0].value.e === "comp"
+      ) {
+        const comp = expr.args[0].value;
+        const ctxs = [];
+        await evalCompClausesAsync(comp.clauses, 0, ctx, span, ctxs);
+        const isAll = expr.func.name === "all";
+        for (const itemCtx of ctxs) {
+          const val = await evalExprAsync(comp.elt, itemCtx);
+          if (isAll && !val) return false;
+          if (!isAll && val) return true;
+        }
+        return isAll;
+      }
+
+      if (expr.func.e === "attr") {
+        const obj = await evalExprAsync(expr.func.obj, ctx);
+        const methodName = expr.func.name.name;
+        const posArgs = [];
+        const kwArgs = {};
+        for (const a of expr.args) {
+          const val = await evalExprAsync(a.value, ctx);
+          if (a.name) kwArgs[a.name.name] = val;
+          else posArgs.push(val);
+        }
+        return evalMethodCall(obj, methodName, posArgs, kwArgs, span);
+      }
+
+      const callee = await evalExprAsync(expr.func, ctx);
+      const posArgs = [];
+      const kwArgs = {};
+      for (const a of expr.args) {
+        const val = await evalExprAsync(a.value, ctx);
+        if (a.name) kwArgs[a.name.name] = val;
+        else posArgs.push(val);
+      }
+
+      if (isWritObj(callee, "fn_ref")) {
+        return await ctx.fnCaller(callee.name, posArgs, kwArgs, span);
+      }
+      if (isWritObj(callee, "def_ref")) {
+        return await callDefAsync(callee.name, posArgs, kwArgs, ctx, span);
+      }
+      if (isWritObj(callee, "builtin")) {
+        if (callee.name === "fold") {
+          const stepRef = posArgs[0];
+          if (!isWritObj(stepRef, "def_ref")) throw new WritEvalError("fold() first argument must name a def", span);
+          let acc = posArgs[1];
+          for (const item of toIterable(posArgs[2], span)) {
+            acc = await callDefAsync(stepRef.name, [acc, item], null, ctx, span);
+          }
+          return acc;
+        }
+        if (callee.name === "scan") {
+          const stepRef = posArgs[0];
+          if (!isWritObj(stepRef, "def_ref")) throw new WritEvalError("scan() first argument must name a def", span);
+          let acc = posArgs[1];
+          const out = [];
+          for (const item of toIterable(posArgs[2], span)) {
+            acc = await callDefAsync(stepRef.name, [acc, item], null, ctx, span);
+            out.push(acc);
+          }
+          return out;
+        }
+        return evalBuiltinCall(callee.name, posArgs, kwArgs, ctx, span);
+      }
+      if (isWritObj(callee, "record_ctor") || isWritObj(callee, "variant_ctor") || isWritObj(callee, "port_ctor")) {
+        // Re-use sync constructor logic with pre-evaluated args
+        const locals = { ...(ctx.locals || {}), __callee: callee };
+        const fakeArgs = [];
+        let idx = 0;
+        for (const v of posArgs) {
+          const k = `__p${idx++}`;
+          locals[k] = v;
+          fakeArgs.push({ name: null, value: { id: 0, span, e: "name", name: k } });
+        }
+        for (const [kw, v] of Object.entries(kwArgs)) {
+          const k = `__k${idx++}`;
+          locals[k] = v;
+          fakeArgs.push({ name: { name: kw, span }, value: { id: 0, span, e: "name", name: k } });
+        }
+        return evalExpr(
+          { id: expr.id, span, e: "call", func: { id: 0, span, e: "name", name: "__callee" }, args: fakeArgs },
+          { ...ctx, locals }
+        );
+      }
+      throw new WritEvalError(`Object of type ${typeLabel(callee)} is not callable`, span);
+    }
+    default:
+      return evalExpr(expr, ctx, options);
+  }
+}

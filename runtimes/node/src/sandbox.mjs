@@ -1,4 +1,4 @@
-// Ambient effect guards for the implementation worker thread (reference §4, §5.2).
+// Ambient effect guards and defense-in-depth freezing for the isolated subject process (reference §4, §5.2).
 //
 // Stubbed while active (records V_AMBIENT and returns deterministic values):
 //   Date.now, new Date() / Date(), performance.now, Math.random, process.env reads,
@@ -22,7 +22,7 @@ export class AmbientBlockedError extends Error {
   }
 }
 
-export function installAmbientGuards() {
+export function installAmbientGuards({ onAmbient = null } = {}) {
   const require = createRequire(import.meta.url);
 
   // Warm up util.inspect before patching process.env so console formatting doesn't
@@ -40,11 +40,21 @@ export function installAmbientGuards() {
 
   function record(source) {
     violations.push(source);
+    if (onAmbient) {
+      pausedDepth++;
+      try {
+        onAmbient(source);
+      } finally {
+        pausedDepth--;
+      }
+    }
   }
 
-  // Save unpatched fs.readFileSync for the loader hook.
+  // Save unpatched fs methods before patching CJS builtins.
   const fsMod = require("node:fs");
   const origReadFileSync = fsMod.readFileSync.bind(fsMod);
+  const origReadSync = fsMod.readSync.bind(fsMod);
+  const origWriteSync = fsMod.writeSync.bind(fsMod);
 
   // 1. Date / Date.now
   const OrigDate = globalThis.Date;
@@ -125,7 +135,7 @@ export function installAmbientGuards() {
     },
     has(target, prop) {
       if (isGuarded()) {
-        record(`process.env`);
+        record("process.env");
         return false;
       }
       return Reflect.has(target, prop);
@@ -162,7 +172,7 @@ export function installAmbientGuards() {
     },
   });
   Object.defineProperty(process, "env", {
-    configurable: true,
+    configurable: false,
     enumerable: true,
     get() {
       return envProxy;
@@ -381,6 +391,9 @@ export function installAmbientGuards() {
 
   return {
     origReadFileSync,
+    origReadSync,
+    origWriteSync,
+    origExit,
     beginCall() {
       violations = [];
       stdoutChunks = [];
@@ -404,4 +417,54 @@ export function installAmbientGuards() {
       }
     },
   };
+}
+
+// Defense in depth: freeze relevant globals and prototypes in the subject before importing user code.
+// Seals Object.prototype against adding new properties (like `.toJSON`) while keeping existing
+// Object.prototype/Error.prototype properties writable to avoid strict-mode override mistakes.
+export function freezeSubjectGlobals() {
+  const require = createRequire(import.meta.url);
+  const targets = [
+    JSON,
+    Reflect,
+    Math,
+    Date,
+    Object,
+    Array,
+    Array.prototype,
+    Map,
+    Map.prototype,
+    Set,
+    Set.prototype,
+    String.prototype,
+    Number.prototype,
+    Boolean.prototype,
+    BigInt.prototype,
+    Buffer,
+    Buffer.prototype,
+    Uint8Array.prototype,
+    Object.getPrototypeOf(new Set().values()),
+    Object.getPrototypeOf(new Map().entries()),
+    Object.getPrototypeOf([].values()),
+  ];
+  try {
+    const wt = require("node:worker_threads");
+    if (wt?.MessagePort?.prototype) {
+      targets.push(wt.MessagePort.prototype);
+    }
+  } catch {
+    // Ignore if unavailable
+  }
+  for (const obj of targets) {
+    try {
+      Object.freeze(obj);
+    } catch {
+      // Ignore non-freezable host objects
+    }
+  }
+  try {
+    Object.preventExtensions(Object.prototype);
+  } catch {
+    // Ignore
+  }
 }

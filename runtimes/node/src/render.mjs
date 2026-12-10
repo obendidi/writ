@@ -122,6 +122,9 @@ export function renderRawJsValue(v, depth = 0) {
     if (v.size === 0) return "{}";
     return `{${Array.from(v.entries()).map(([k, val]) => `${renderRawJsValue(k, depth + 1)}: ${renderRawJsValue(val, depth + 1)}`).join(", ")}}`;
   }
+  if (typeof v === "object" && v.constructor && v.constructor.name === "NonPlainPlaceholder") {
+    return `<${v.tag}>`;
+  }
   if (typeof v === "object") {
     const entries = Object.entries(v).map(([k, val]) => `${renderString(k)}: ${renderRawJsValue(val, depth + 1)}`);
     return `{${entries.join(", ")}}`;

@@ -151,6 +151,7 @@ async function main() {
     cases: opts.cases,
     timeoutMs: opts.timeoutMs,
     only: opts.only.size > 0 ? opts.only : null,
+    resultFd: opts.resultFd,
   });
 
   writeResultLine(opts.resultFd, { nonce: opts.nonce, report });

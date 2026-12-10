@@ -1,12 +1,19 @@
-// Core verification engine: examples, fast-check property tests with shrinking,
-// all checks in reference §5.2, laws, and deterministic report construction.
+// Core verification engine: examples, explore-then-shrink fast-check property tests,
+// fresh-process determinism replay, all checks in reference §5.2, laws, and report construction.
 
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import fc from "fast-check";
 import { isPortType, mapIdentifier } from "./boundary.mjs";
-import { DeclaredRaiseSignal, RuntimeViolationSignal, WritEvalError, evalExpr } from "./eval.mjs";
+import {
+  DeclaredRaiseSignal,
+  RuntimeViolationSignal,
+  WritEvalError,
+  evalExpr,
+  evalExprAsync,
+  exprMentionsFn,
+} from "./eval.mjs";
 import { buildFnCaseArb, buildLawCaseArb, collectExampleHints } from "./generate.mjs";
 import { computeDefaultPortState, computeDefaultSourceZeros } from "./ports.mjs";
 import {
@@ -16,12 +23,14 @@ import {
   renderValue,
   sliceClauseText,
 } from "./render.mjs";
-import { WorkerRunner } from "./runner.mjs";
+import { SubjectRunner } from "./runner.mjs";
 import { cloneWritValue, writEq } from "./values.mjs";
 
 const RUNTIME_VERSION = "0.1.0";
 const FAST_CHECK_VERSION = "4.11.0";
-const MAX_FUZZ_PASSES = 3;
+const NO_SHRINK = new Set(["V_TIMEOUT", "V_NONDETERMINISTIC", "V_REQUIRES_UNSATISFIABLE"]);
+const RESTRICTIVE_THRESHOLD = 0.05;
+const DETERMINISM_SAMPLE_SIZE = 40;
 
 export function makeRuntimeMeta() {
   return {
@@ -137,24 +146,46 @@ function buildReplayPortConfigs(fnDecl, portConfigs, observedSourceReturns, ir) 
   return replay;
 }
 
+function describeOutcome(res) {
+  if (res.timedOut) return "timeout";
+  if (res.outcome === "return") {
+    return res.shapeError ? `bad shape (${res.rawResultRendered})` : `returns ${renderValue(res.writResult)}`;
+  }
+  if (res.outcome === "declared_raise") return `raises ${renderValue(res.raisedVariant)}`;
+  if (res.outcome === "undeclared_raise") return `raises ${res.undeclaredRaiseCode}`;
+  return `${res.outcome}: ${res.crashMessage || ""}`;
+}
+
 function checkDeterminismMismatch(res1, res2, fnDecl, ir) {
-  if (res2.timedOut) return "re-run timed out";
+  if (res2.timedOut) return { message: "re-run timed out", detail: null };
   if (res1.outcome !== res2.outcome) {
-    return `outcome differed on re-run (${res1.outcome} vs ${res2.outcome})`;
+    return {
+      message: `outcome differed on re-run (${res1.outcome} vs ${res2.outcome})`,
+      detail: { left: describeOutcome(res1), right: describeOutcome(res2) },
+    };
   }
   if (res1.outcome === "return" && !res1.shapeError && !res2.shapeError) {
     if (!writEq(res1.writResult, res2.writResult)) {
-      return `return value differed on re-run (${renderValue(res1.writResult)} vs ${renderValue(res2.writResult)})`;
+      return {
+        message: `return value differed on re-run (${renderValue(res1.writResult)} vs ${renderValue(res2.writResult)})`,
+        detail: { left: renderValue(res1.writResult), right: renderValue(res2.writResult) },
+      };
     }
     for (const [k, v1] of Object.entries(res1.postMutArgs || {})) {
       if (!writEq(v1, res2.postMutArgs?.[k])) {
-        return `mutated parameter '${k}' differed on re-run`;
+        return {
+          message: `mutated parameter '${k}' differed on re-run`,
+          detail: { left: renderValue(v1), right: renderValue(res2.postMutArgs?.[k]) },
+        };
       }
     }
   }
   if (res1.outcome === "declared_raise") {
     if (!writEq(res1.raisedVariant, res2.raisedVariant)) {
-      return `raised error differed on re-run (${renderValue(res1.raisedVariant)} vs ${renderValue(res2.raisedVariant)})`;
+      return {
+        message: `raised error differed on re-run (${renderValue(res1.raisedVariant)} vs ${renderValue(res2.raisedVariant)})`,
+        detail: { left: renderValue(res1.raisedVariant), right: renderValue(res2.raisedVariant) },
+      };
     }
   }
   for (const param of fnDecl.params) {
@@ -163,7 +194,10 @@ function checkDeterminismMismatch(res1, res2, fnDecl, ir) {
     const c1 = res1.portViews?.[pName]?.calls || [];
     const c2 = res2.portViews?.[pName]?.calls || [];
     if (!writEq(c1, c2)) {
-      return `port '${pName}' calls differed on re-run`;
+      return {
+        message: `port '${pName}' calls differed on re-run`,
+        detail: { left: renderValue(c1), right: renderValue(c2) },
+      };
     }
   }
   return null;
@@ -190,19 +224,27 @@ function buildPostCallParams(fnDecl, nonPortArgs, res, ir) {
   return { params, oldParams };
 }
 
-function evaluateCallChecks({
+async function evalClause(expr, ctx, options = null) {
+  if (ctx.fnCaller && exprMentionsFn(expr, ctx.ir)) {
+    return await evalExprAsync(expr, ctx, options);
+  }
+  return evalExpr(expr, ctx, options);
+}
+
+async function evaluateCallChecks({
   fnDecl,
   nonPortArgs,
   portConfigs,
   runner,
   ir,
   sourceBytes,
-  checkDeterminism = true,
+  checkImmediateDeterminism = false,
   checkClauses = true,
   timeoutMs,
+  zeroFnCaller = null,
 }) {
   const fnName = fnDecl.name.name;
-  const res = runner.call(fnName, nonPortArgs, portConfigs);
+  const res = await runner.call(fnName, nonPortArgs, portConfigs);
 
   const portRenderSpecs = computePortRenderSpecs(fnDecl, portConfigs, res.portViews, ir);
   const callStr = renderCall(fnName, nonPortArgs, portRenderSpecs);
@@ -319,14 +361,14 @@ function evaluateCallChecks({
 
     if (checkClauses) {
       const { params, oldParams } = buildPostCallParams(fnDecl, nonPortArgs, res, ir);
-      const evalCtx = { ir, locals: {}, params, oldParams, fnCaller: null };
+      const evalCtx = { ir, locals: {}, params, oldParams, fnCaller: zeroFnCaller };
 
       const triggered = [];
       const raisesList = fnDecl.raises || [];
       for (let i = 0; i < raisesList.length; i++) {
         const rc = raisesList[i];
         if (rc.when) {
-          if (evalExpr(rc.when, evalCtx)) {
+          if (await evalClause(rc.when, evalCtx)) {
             triggered.push({ rc, index: i });
           }
         }
@@ -366,12 +408,12 @@ function evaluateCallChecks({
         locals: { error: res.raisedVariant },
         params,
         oldParams,
-        fnCaller: null,
+        fnCaller: zeroFnCaller,
       };
       for (let i = 0; i < (fnDecl.on_raise || []).length; i++) {
         const expr = fnDecl.on_raise[i];
         const opts = { captureDetail: true, detail: null };
-        const ok = evalExpr(expr, onRaiseCtx, opts);
+        const ok = await evalClause(expr, onRaiseCtx, opts);
         if (!ok) {
           violations.push(
             makeViolation({
@@ -394,13 +436,13 @@ function evaluateCallChecks({
     }
   } else if (res.outcome === "return") {
     const { params, oldParams } = buildPostCallParams(fnDecl, nonPortArgs, res, ir);
-    const evalCtx = { ir, locals: {}, params, oldParams, fnCaller: null };
+    const evalCtx = { ir, locals: {}, params, oldParams, fnCaller: zeroFnCaller };
 
     if (checkClauses) {
       const raisesList = fnDecl.raises || [];
       for (let i = 0; i < raisesList.length; i++) {
         const rc = raisesList[i];
-        if (rc.when && evalExpr(rc.when, evalCtx)) {
+        if (rc.when && (await evalClause(rc.when, evalCtx))) {
           violations.push(
             makeViolation({
               code: "V_RAISE_EXPECTED",
@@ -435,12 +477,12 @@ function evaluateCallChecks({
         locals: { result: res.writResult },
         params,
         oldParams,
-        fnCaller: null,
+        fnCaller: zeroFnCaller,
       };
       for (let i = 0; i < (fnDecl.ensures || []).length; i++) {
         const expr = fnDecl.ensures[i];
         const opts = { captureDetail: true, detail: null };
-        const ok = evalExpr(expr, ensuresCtx, opts);
+        const ok = await evalClause(expr, ensuresCtx, opts);
         if (!ok) {
           violations.push(
             makeViolation({
@@ -463,18 +505,19 @@ function evaluateCallChecks({
     }
   }
 
-  // Determinism re-run
-  if (checkDeterminism && !res.timedOut && !res.ambientBlocked) {
+  // Optional immediate same-process re-run (catches simple unmemoized nondeterminism immediately)
+  if (checkImmediateDeterminism && !res.timedOut && !res.ambientBlocked && res.ambientViolations.length === 0) {
     const replayPortConfigs = buildReplayPortConfigs(fnDecl, portConfigs, res.observedSourceReturns, ir);
-    const res2 = runner.call(fnName, nonPortArgs, replayPortConfigs);
+    const res2 = await runner.call(fnName, nonPortArgs, replayPortConfigs);
     const mismatch = checkDeterminismMismatch(res, res2, fnDecl, ir);
     if (mismatch) {
       violations.push(
         makeViolation({
           code: "V_NONDETERMINISTIC",
-          message: mismatch,
+          message: mismatch.message,
           call: callStr,
           observed,
+          detail: mismatch.detail,
         })
       );
     }
@@ -509,7 +552,7 @@ function resolveFnCallArgs(fnDecl, posArgs, kwArgs, ir, span) {
   return { nonPortArgs, portConfigs };
 }
 
-function runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation) {
+async function runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation) {
   const examples = fnDecl.examples || [];
   for (let i = 0; i < examples.length; i++) {
     const ex = examples[i];
@@ -522,22 +565,21 @@ function runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation
 
     let lastCallInfo = null;
 
-    const fnCaller = (targetName, posArgs, kwArgs, span) => {
+    const fnCaller = async (targetName, posArgs, kwArgs, span) => {
       const targetDecl = ir.fns[targetName];
       const { nonPortArgs, portConfigs } = resolveFnCallArgs(targetDecl, posArgs, kwArgs, ir, span);
-      const checked = evaluateCallChecks({
+      const checked = await evaluateCallChecks({
         fnDecl: targetDecl,
         nonPortArgs,
         portConfigs,
         runner,
         ir,
         sourceBytes,
-        checkDeterminism: true,
-        checkClauses: false, // Examples validate their own assertion; intrinsic checks still run.
+        checkImmediateDeterminism: true,
+        checkClauses: false,
         timeoutMs,
       });
       lastCallInfo = checked;
-      // Record intrinsic runtime violations (V_TIMEOUT, V_AMBIENT, V_CRASH, V_INPUT_MUTATED, V_NOT_TRANSACTIONAL, V_SHAPE, V_NONDETERMINISTIC, V_UNDECLARED_RAISE, V_EFFECT_UNDECLARED)
       for (const v of checked.violations) {
         recordViolation(v);
       }
@@ -558,8 +600,7 @@ function runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation
     if (ex.raises) {
       const expectedTag = ex.raises.name;
       try {
-        evalExpr(ex.expr, evalCtx);
-        // Returned without raising!
+        await evalExprAsync(ex.expr, evalCtx);
         recordViolation(
           makeViolation({
             code: "V_EXAMPLE",
@@ -583,7 +624,7 @@ function runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation
             );
           }
         } else if (err instanceof RuntimeViolationSignal) {
-          // Intrinsic violation already recorded (e.g. V_CRASH, V_AMBIENT, V_TIMEOUT)
+          // Intrinsic violation already recorded
         } else {
           throw err;
         }
@@ -591,7 +632,7 @@ function runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation
     } else {
       const opts = { captureDetail: true, detail: null };
       try {
-        const ok = evalExpr(ex.expr, evalCtx, opts);
+        const ok = await evalExprAsync(ex.expr, evalCtx, opts);
         if (!ok) {
           recordViolation(
             makeViolation({
@@ -641,13 +682,92 @@ function checkRequires(requiresExprs, fnDecl, nonPortArgs, ir) {
   return true;
 }
 
-function verifyFunction({ fnDecl, runner, ir, hints, sourceBytes, seedBigInt, cases, timeoutMs, boundPathLabel, naming }) {
+// Select a deterministic sample of cases spread across the run, biased toward later cases
+// (which are most likely to reflect accumulated process-wide state), and replay in reverse order
+// inside a freshly spawned subject child process.
+function selectDeterminismSample(recordedCases, maxSample = DETERMINISM_SAMPLE_SIZE) {
+  if (recordedCases.length <= maxSample) {
+    return [...recordedCases].reverse();
+  }
+  const chosenIndices = new Set();
+  const tailCount = Math.min(24, Math.floor(maxSample * 0.6));
+  for (let i = recordedCases.length - tailCount; i < recordedCases.length; i++) {
+    chosenIndices.add(i);
+  }
+  const remaining = maxSample - chosenIndices.size;
+  const headLimit = recordedCases.length - tailCount;
+  if (remaining > 0 && headLimit > 0) {
+    for (let k = 0; k < remaining; k++) {
+      const idx = Math.floor((k * headLimit) / remaining);
+      chosenIndices.add(idx);
+    }
+  }
+  return Array.from(chosenIndices)
+    .sort((a, b) => b - a) // reverse chronological order
+    .map((idx) => recordedCases[idx]);
+}
+
+async function runFreshProcessDeterminismCheck({
+  fnDecl,
+  recordedCases,
+  spawnFreshRunner,
+  ir,
+}) {
+  const sample = selectDeterminismSample(recordedCases);
+  if (sample.length === 0) return null;
+
+  const freshRunner = spawnFreshRunner();
+  try {
+    const boot = await freshRunner.start();
+    if (!boot.ok) {
+      return null;
+    }
+    const fnName = fnDecl.name.name;
+    for (const item of sample) {
+      const replayPortConfigs = buildReplayPortConfigs(
+        fnDecl,
+        item.portConfigs,
+        item.res.observedSourceReturns,
+        ir
+      );
+      const res2 = await freshRunner.call(fnName, item.nonPortArgs, replayPortConfigs);
+      const mismatch = checkDeterminismMismatch(item.res, res2, fnDecl, ir);
+      if (mismatch) {
+        return makeViolation({
+          code: "V_NONDETERMINISTIC",
+          message: `fresh-process replay: ${mismatch.message}`,
+          call: item.callStr,
+          observed: item.observed,
+          detail: mismatch.detail,
+        });
+      }
+    }
+    return null;
+  } finally {
+    await freshRunner.close();
+  }
+}
+
+async function verifyFunction({
+  fnDecl,
+  runner,
+  spawnFreshRunner,
+  ir,
+  hints,
+  sourceBytes,
+  seedBigInt,
+  cases,
+  timeoutMs,
+  boundPathLabel,
+  naming,
+}) {
   const fnName = fnDecl.name.name;
   const exportName = mapIdentifier(fnName, naming);
   const boundTo = `${boundPathLabel}:${exportName}`;
   const t0 = performance.now();
 
   const violationsByCode = new Map();
+  const warnings = [];
   const recordViolation = (v) => {
     if (v && !violationsByCode.has(v.code)) {
       violationsByCode.set(v.code, v);
@@ -655,102 +775,107 @@ function verifyFunction({ fnDecl, runner, ir, hints, sourceBytes, seedBigInt, ca
   };
 
   let totalExecuted = 0;
+  let totalReturned = 0;
   let totalDiscarded = 0;
+
+  const zeroFnCaller = async (targetName, posArgs, kwArgs, span) => {
+    const targetDecl = ir.fns[targetName];
+    const { nonPortArgs, portConfigs } = resolveFnCallArgs(targetDecl, posArgs, kwArgs, ir, span);
+    const res = await runner.call(targetName, nonPortArgs, portConfigs);
+    if (res.outcome === "return" && !res.shapeError) return res.writResult;
+    throw new WritEvalError(`call to '${targetName}' inside clause did not return normally`, span);
+  };
 
   try {
     // 1. Run concrete examples first
-    runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation);
+    await runExamples(fnDecl, runner, ir, sourceBytes, timeoutMs, recordViolation);
 
-    // 2. Property-based testing with fast-check + shrinking per distinct violation code
+    // 2. Phase 1 (Explore): run all `cases` generated inputs to measure `cases`, `returned`,
+    //    `discarded`, discover every violation code, and capture cases for fresh-process replay.
     const caseArb = buildFnCaseArb(fnDecl, ir, hints);
-    const fuzzedCodes = new Set();
+    const exploreSeed = deriveFcSeed(seedBigInt, `fn:${fnName}`);
+    const firsts = new Map();
+    const recordedCases = [];
+    let evalErrorThrown = null;
+    let stopExplore = false;
 
-    for (let pass = 0; pass < MAX_FUZZ_PASSES; pass++) {
-      const remainingCases = pass === 0 ? cases : Math.max(20, cases - totalExecuted);
-      if (pass > 0 && remainingCases <= 0) break;
-
-      const passSeed = deriveFcSeed(seedBigInt, pass === 0 ? `fn:${fnName}` : `fn:${fnName}:pass${pass}`);
-      let shrinkingTarget = null;
-      let bestViolation = null;
-      let passExecuted = 0;
-      let passDiscarded = 0;
-      let evalErrorThrown = null;
-
-      const prop = fc.property(caseArb, (tc) => {
+    if (cases > 0) {
+      const exploreProp = fc.asyncProperty(caseArb, async (tc) => {
+        if (stopExplore) return false;
         try {
           if (!checkRequires(fnDecl.requires, fnDecl, tc.nonPortArgs, ir)) {
-            if (shrinkingTarget === null) passDiscarded++;
+            totalDiscarded++;
             fc.pre(false);
           }
 
-          if (shrinkingTarget === null) passExecuted++;
-
-          const checked = evaluateCallChecks({
+          totalExecuted++;
+          // Run immediate in-process determinism check on the first 3 cases (cheap, catches
+          // simple stateful counters even on tiny case counts); full fresh-process replay runs next.
+          const checked = await evaluateCallChecks({
             fnDecl,
             nonPortArgs: tc.nonPortArgs,
             portConfigs: tc.portConfigs,
             runner,
             ir,
             sourceBytes,
-            checkDeterminism: true,
+            checkImmediateDeterminism: totalExecuted <= 3,
             checkClauses: true,
             timeoutMs,
+            zeroFnCaller,
           });
 
-          if (shrinkingTarget !== null) {
-            const match = checked.violations.find((v) => v.code === shrinkingTarget);
-            if (match) {
-              bestViolation = match;
-              return false;
-            }
-            return true;
+          if (checked.res.outcome === "return" && !checked.res.timedOut && !checked.res.ambientBlocked) {
+            totalReturned++;
           }
 
-          // Ignore violation codes already collected in an earlier fuzz pass
-          const novel = checked.violations.find((v) => !fuzzedCodes.has(v.code) && !violationsByCode.has(v.code));
-          if (novel) {
-            shrinkingTarget = novel.code;
-            bestViolation = novel;
-            return false;
+          if (
+            !checked.res.timedOut &&
+            !checked.res.ambientBlocked &&
+            checked.res.ambientViolations.length === 0
+          ) {
+            recordedCases.push({
+              nonPortArgs: tc.nonPortArgs,
+              portConfigs: tc.portConfigs,
+              res: checked.res,
+              callStr: checked.callStr,
+              observed: checked.observed,
+            });
+          }
+
+          for (const v of checked.violations) {
+            if (!firsts.has(v.code)) {
+              firsts.set(v.code, v);
+            }
+            if (v.code === "V_TIMEOUT") {
+              stopExplore = true;
+              return false;
+            }
           }
           return true;
         } catch (err) {
           if (err instanceof WritEvalError) {
             evalErrorThrown = err;
+            stopExplore = true;
             return false;
           }
           throw err;
         }
       });
 
-      fc.check(prop, {
-        seed: passSeed,
-        numRuns: remainingCases,
-        maxSkipsPerRun: 30,
+      await fc.check(exploreProp, {
+        seed: exploreSeed,
+        numRuns: cases,
+        maxSkipsPerRun: 40,
+        endOnFailure: true,
       });
 
       if (evalErrorThrown) {
         throw evalErrorThrown;
       }
 
-      if (pass === 0) {
-        totalExecuted = passExecuted;
-        totalDiscarded = passDiscarded;
-      } else {
-        totalExecuted += passExecuted;
-        totalDiscarded += passDiscarded;
-      }
-
-      if (bestViolation) {
-        fuzzedCodes.add(bestViolation.code);
-        recordViolation(bestViolation);
-        // On timeout, stop extra passes to stay within latency budget.
-        if (bestViolation.code === "V_TIMEOUT") break;
-        continue;
-      }
-
-      if (pass === 0 && passExecuted === 0 && passDiscarded > 0) {
-        recordViolation(
+      if (totalExecuted === 0 && totalDiscarded > 0) {
+        firsts.set(
+          "V_REQUIRES_UNSATISFIABLE",
           makeViolation({
             code: "V_REQUIRES_UNSATISFIABLE",
             clause:
@@ -762,15 +887,80 @@ function verifyFunction({ fnDecl, runner, ir, hints, sourceBytes, seedBigInt, ca
                     text: sliceClauseText(sourceBytes, fnDecl.requires[0].span, fnDecl.requires[0]),
                   }
                 : null,
-            message: `generation found no input satisfying requires (${passDiscarded} discarded)`,
+            message: `generation found no input satisfying requires (${totalDiscarded} discarded)`,
             call: `${fnName}(...)`,
             observed: { result: null, raised: null, port_calls: [], stdout: "" },
           })
         );
+      } else if (fnDecl.requires.length > 0 && totalExecuted + totalDiscarded > 0) {
+        const rate = totalExecuted / (totalExecuted + totalDiscarded);
+        if (rate < RESTRICTIVE_THRESHOLD) {
+          warnings.push({
+            code: "W_REQUIRES_RESTRICTIVE",
+            message: `only ${Math.round(rate * 100)}% of generated inputs satisfy requires`,
+          });
+        }
+      }
+    }
+
+    // 3. Phase 2: Fresh-process determinism replay (catches memoized/history-dependent state like case 06)
+    if (
+      !violationsByCode.has("V_NONDETERMINISTIC") &&
+      !firsts.has("V_NONDETERMINISTIC") &&
+      !firsts.has("V_TIMEOUT") &&
+      recordedCases.length > 0
+    ) {
+      const freshMismatch = await runFreshProcessDeterminismCheck({
+        fnDecl,
+        recordedCases,
+        spawnFreshRunner,
+        ir,
+      });
+      if (freshMismatch) {
+        firsts.set("V_NONDETERMINISTIC", freshMismatch);
+      }
+    }
+
+    // 4. Phase 3: Shrink each shrinkable violation code independently from the same seed
+    for (const [code, firstViolation] of firsts.entries()) {
+      if (violationsByCode.has(code)) continue;
+      if (NO_SHRINK.has(code)) {
+        recordViolation(firstViolation);
+        continue;
       }
 
-      // No new failure found in this pass -> done!
-      break;
+      let bestViolation = firstViolation;
+      const shrinkProp = fc.asyncProperty(caseArb, async (tc) => {
+        if (!checkRequires(fnDecl.requires, fnDecl, tc.nonPortArgs, ir)) {
+          fc.pre(false);
+        }
+        const checked = await evaluateCallChecks({
+          fnDecl,
+          nonPortArgs: tc.nonPortArgs,
+          portConfigs: tc.portConfigs,
+          runner,
+          ir,
+          sourceBytes,
+          checkImmediateDeterminism: false,
+          checkClauses: true,
+          timeoutMs,
+          zeroFnCaller,
+        });
+        const match = checked.violations.find((v) => v.code === code);
+        if (match) {
+          bestViolation = match;
+          return false;
+        }
+        return true;
+      });
+
+      await fc.check(shrinkProp, {
+        seed: exploreSeed,
+        numRuns: cases,
+        maxSkipsPerRun: 40,
+      });
+
+      recordViolation(bestViolation);
     }
   } catch (err) {
     if (err instanceof WritEvalError) {
@@ -781,10 +971,11 @@ function verifyFunction({ fnDecl, runner, ir, hints, sourceBytes, seedBigInt, ca
           bound_to: boundTo,
           status: "error",
           cases: totalExecuted,
+          returned: totalReturned,
           discarded: totalDiscarded,
           duration_ms: durationMs,
           violations: Array.from(violationsByCode.values()),
-          warnings: [],
+          warnings,
         },
         evalError: {
           code: "E_EVAL",
@@ -804,16 +995,17 @@ function verifyFunction({ fnDecl, runner, ir, hints, sourceBytes, seedBigInt, ca
       bound_to: boundTo,
       status: violations.length === 0 ? "pass" : "fail",
       cases: totalExecuted,
+      returned: totalReturned,
       discarded: totalDiscarded,
       duration_ms: durationMs,
       violations,
-      warnings: [],
+      warnings,
     },
     evalError: null,
   };
 }
 
-function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, seedBigInt, cases, timeoutMs }) {
+async function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, seedBigInt, cases, timeoutMs }) {
   const lawName = lawDecl.name.name;
   const lawArb = buildLawCaseArb(lawDecl, ir, hints);
   const lawSeed = deriveFcSeed(seedBigInt, `law:${lawName}`);
@@ -837,7 +1029,7 @@ function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, se
     return `${lawName}(${parts.join(", ")})`;
   }
 
-  const prop = fc.property(lawArb, (bindings) => {
+  const prop = fc.asyncProperty(lawArb, async (bindings) => {
     try {
       const reqCtx = { ir, locals: { ...bindings }, params: {}, oldParams: {}, fnCaller: null };
       for (const req of lawDecl.requires || []) {
@@ -848,21 +1040,21 @@ function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, se
       }
 
       let lastCall = null;
-      const fnCaller = (targetName, posArgs, kwArgs, span) => {
+      const fnCaller = async (targetName, posArgs, kwArgs, span) => {
         if (missingExports && Object.prototype.hasOwnProperty.call(missingExports, targetName)) {
           missingFnHit = targetName;
           throw new Error(`Missing export ${targetName}`);
         }
         const targetDecl = ir.fns[targetName];
         const { nonPortArgs, portConfigs } = resolveFnCallArgs(targetDecl, posArgs, kwArgs, ir, span);
-        const checked = evaluateCallChecks({
+        const checked = await evaluateCallChecks({
           fnDecl: targetDecl,
           nonPortArgs,
           portConfigs,
           runner,
           ir,
           sourceBytes,
-          checkDeterminism: false,
+          checkImmediateDeterminism: false,
           checkClauses: false,
           timeoutMs,
         });
@@ -880,10 +1072,9 @@ function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, se
       const opts = { captureDetail: true, detail: null };
       let ok;
       try {
-        ok = evalExpr(lawDecl.body, bodyCtx, opts);
+        ok = await evalExprAsync(lawDecl.body, bodyCtx, opts);
       } catch (err) {
         if (err instanceof DeclaredRaiseSignal) {
-          // Reference §6: if a call inside a law raises a declared error, discard that case.
           if (shrinkingTarget === null) discarded++;
           fc.pre(false);
         }
@@ -937,11 +1128,13 @@ function verifyLaw({ lawDecl, runner, missingExports, ir, hints, sourceBytes, se
     }
   });
 
-  fc.check(prop, {
-    seed: lawSeed,
-    numRuns: cases,
-    maxSkipsPerRun: 30,
-  });
+  if (cases > 0) {
+    await fc.check(prop, {
+      seed: lawSeed,
+      numRuns: cases,
+      maxSkipsPerRun: 40,
+    });
+  }
 
   if (missingFnHit) {
     return {
@@ -1027,6 +1220,7 @@ export async function verifyContract({
   cases = 200,
   timeoutMs = 1000,
   only = null,
+  resultFd = null,
 }) {
   const seedBigInt = typeof seed === "bigint" ? seed : BigInt(seed);
   const tsBind = (ir.binds || []).find((b) => b.lang === "typescript") || null;
@@ -1065,8 +1259,19 @@ export async function verifyContract({
         bound_to: "",
         status: "error",
         cases: 0,
+        returned: 0,
         discarded: 0,
         duration_ms: 0,
+        violations: [],
+        warnings: [],
+      });
+    }
+    for (const lawDecl of selectedLaws) {
+      baseReport.laws.push({
+        name: lawDecl.name.name,
+        status: "error",
+        cases: 0,
+        discarded: 0,
         violations: [],
         warnings: [],
       });
@@ -1084,15 +1289,20 @@ export async function verifyContract({
     }
   }
 
-  const runner = new WorkerRunner({
-    implPath: resolvedImpl.absPath,
-    ir,
-    naming,
-    timeoutMs,
-  });
+  const makeRunner = () =>
+    new SubjectRunner({
+      implPath: resolvedImpl.absPath,
+      root,
+      ir,
+      naming,
+      timeoutMs,
+      resultFd,
+    });
+
+  const runner = makeRunner();
 
   try {
-    const boot = runner.start();
+    const boot = await runner.start();
     if (!boot.ok) {
       baseReport.errors.push(boot.error);
       for (const fnName of selectedFnNames) {
@@ -1102,8 +1312,19 @@ export async function verifyContract({
           bound_to: `${resolvedImpl.label}:${exportName}`,
           status: "error",
           cases: 0,
+          returned: 0,
           discarded: 0,
           duration_ms: 0,
+          violations: [],
+          warnings: [],
+        });
+      }
+      for (const lawDecl of selectedLaws) {
+        baseReport.laws.push({
+          name: lawDecl.name.name,
+          status: "error",
+          cases: 0,
+          discarded: 0,
           violations: [],
           warnings: [],
         });
@@ -1127,6 +1348,7 @@ export async function verifyContract({
           bound_to: `${resolvedImpl.label}:${exportName}`,
           status: "error",
           cases: 0,
+          returned: 0,
           discarded: 0,
           duration_ms: 0,
           violations: [],
@@ -1135,9 +1357,10 @@ export async function verifyContract({
         continue;
       }
 
-      const { fnReport, evalError } = verifyFunction({
+      const { fnReport, evalError } = await verifyFunction({
         fnDecl,
         runner,
+        spawnFreshRunner: makeRunner,
         ir,
         hints,
         sourceBytes,
@@ -1152,7 +1375,7 @@ export async function verifyContract({
     }
 
     for (const lawDecl of selectedLaws) {
-      const { lawReport, evalError } = verifyLaw({
+      const { lawReport, evalError } = await verifyLaw({
         lawDecl,
         runner,
         missingExports: boot.missingExports,
