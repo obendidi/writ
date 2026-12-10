@@ -46,7 +46,7 @@ type ... / enum ... / port ... / def ... / fn ... / law ...
 
 | Writ | Python value | TypeScript value |
 |---|---|---|
-| `int` (arbitrary precision) | `int` | `number` (generated within ±2^53; a non-integer result is a shape violation) |
+| `int` (arbitrary precision) | `int` | `number` (generated within ±2^50 unless a refinement bound says otherwise, so sums of a few values stay exact; values beyond ±2^53 cannot cross the boundary; a non-integer result is a shape violation) |
 | `float` | `float` | `number` |
 | `str` | `str` | `string` |
 | `bool` | `bool` | `boolean` |
