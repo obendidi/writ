@@ -21,7 +21,7 @@ and any MCP client.
 
 We built Writ to test a hypothesis: coding agents get more reliable when a human approves a sealed contract
 and a referee enforces it on every change. Then we measured it with
-[SilentBench](https://github.com/obendidi/silentbench) (TODO: final URL), about 1,800 Claude Code runs on
+[SilentBench](https://github.com/obendidi/silentbench), about 1,800 Claude Code runs on
 small realistic tasks with hidden tests.
 
 - Agents rarely get an explicit request wrong. With short, realistic requests they shipped silent bugs
