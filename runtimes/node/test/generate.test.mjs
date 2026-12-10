@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
-import { buildFnCaseArb, buildTypeArb, collectExampleHints } from "../src/generate.mjs";
+import { GENERATOR_CAPS, buildFnCaseArb, buildTypeArb, collectExampleHints } from "../src/generate.mjs";
 import { isRecord, strLen, writEq } from "../src/values.mjs";
 import {
   eBin,
@@ -158,4 +158,90 @@ test("generation is strictly deterministic for a fixed seed", () => {
   for (let i = 0; i < s1.length; i++) {
     assert.equal(writEq(s1[i].nonPortArgs, s2[i].nonPortArgs), true);
   }
+});
+
+test("integer generator reaches ±2^31, ±2^32, and ~2^53 magnitudes plus explicit near-2^53 bounds", () => {
+  const samples = fc.sample(buildTypeArb(tNamed("int"), ledgerIr), { seed: 7, numRuns: 400 });
+  assert.ok(samples.some((v) => v > 2_147_483_647n), "expected positive int > 2^31 - 1");
+  assert.ok(samples.some((v) => v < -2_147_483_648n), "expected negative int < -2^31");
+  assert.ok(samples.some((v) => v > 4_294_967_295n), "expected int > 2^32 - 1");
+  assert.ok(samples.some((v) => v >= 2n ** 48n || v <= -(2n ** 48n)), "expected int reaching >= 2^48 magnitude");
+  for (const v of samples) {
+    assert.ok(v >= BigInt(GENERATOR_CAPS.INT_MIN) && v <= BigInt(GENERATOR_CAPS.INT_MAX));
+  }
+
+  // Explicit refinement near Number.MAX_SAFE_INTEGER still reaches 2^53 - 1
+  const nearMaxTy = tRefined(tNamed("int"), eCmp(eName("it"), [["ge", eInt(2 ** 52)]]));
+  const highSamples = fc.sample(buildTypeArb(nearMaxTy, ledgerIr), { seed: 3, numRuns: 60 });
+  assert.ok(highSamples.every((v) => v >= BigInt(2 ** 52) && v <= BigInt(Number.MAX_SAFE_INTEGER)));
+  assert.ok(highSamples.some((v) => v > BigInt(2 ** 52) + 1_000_000n), "expected spread above 2^52 up to 2^53 - 1");
+});
+
+test("string and collection generators produce a small share of long strings and large collections", () => {
+  const strs = fc.sample(buildTypeArb(tNamed("str"), ledgerIr), { seed: 11, numRuns: 200 });
+  const longStrs = strs.filter((s) => strLen(s) >= GENERATOR_CAPS.LONG_STR_MIN);
+  assert.ok(longStrs.length >= 5, `expected at least 5 long strings (>=${GENERATOR_CAPS.LONG_STR_MIN} chars), got ${longStrs.length}`);
+  assert.ok(strs.every((s) => strLen(s) <= GENERATOR_CAPS.LONG_STR_MAX));
+
+  const lists = fc.sample(buildTypeArb(tNamed("list", [tNamed("int")]), ledgerIr), { seed: 11, numRuns: 200 });
+  const largeLists = lists.filter((a) => a.length >= GENERATOR_CAPS.LARGE_COLLECTION_MIN);
+  assert.ok(largeLists.length >= 5, `expected at least 5 large lists (>=${GENERATOR_CAPS.LARGE_COLLECTION_MIN}), got ${largeLists.length}`);
+  assert.ok(lists.every((a) => a.length <= GENERATOR_CAPS.LARGE_COLLECTION_MAX));
+});
+
+test("anonymous pooling creates collisions between plain unrefined str params and map[str, int] keys", () => {
+  const plainIr = {
+    module: "plain",
+    types: {},
+    enums: {},
+    variants: {},
+    ports: {},
+    defs: {},
+    fns: {
+      lookup: {
+        name: id("lookup"),
+        params: [param("table", tNamed("map", [tNamed("str"), tNamed("int")])), param("key", tNamed("str"))],
+        ret: tNamed("int"),
+        effects: [],
+        requires: [],
+        raises: [],
+        ensures: [],
+        on_raise: [],
+        examples: [],
+        span: sp(),
+      },
+    },
+    laws: [],
+    origins: { lookup: "plain" },
+  };
+  const arb = buildFnCaseArb(plainIr.fns.lookup, plainIr, new Map());
+  const samples = fc.sample(arb, { seed: 5, numRuns: 100 });
+  let hits = 0;
+  for (const tc of samples) {
+    const [table, key] = tc.nonPortArgs;
+    if (table.entries.some(([k]) => k === key)) hits++;
+  }
+  assert.ok(hits >= 25, `expected >=25/100 map key collisions via anonymous str pooling, got ${hits}`);
+});
+
+test("error-region stratification reaches both happy path and every raises-when region of ledger", () => {
+  const realLedgerIr = JSON.parse(
+    fs.readFileSync(path.resolve(TEST_DIR, "../../../examples/ledger/contracts/ledger.ir.json"), "utf8")
+  );
+  const hints = collectExampleHints(realLedgerIr);
+  const arb = buildFnCaseArb(realLedgerIr.fns.apply_batch, realLedgerIr, hints);
+  const samples = fc.sample(arb, { seed: 0, numRuns: 100 });
+  let nonEmptyKnownDistinct = 0;
+  let hasUnknown = 0;
+  let hasSelf = 0;
+  for (const tc of samples) {
+    const [bal, txs] = tc.nonPortArgs;
+    const keys = new Set(bal.entries.map(([k]) => k));
+    if (txs.some((t) => !keys.has(t.fields.src) || !keys.has(t.fields.dst))) hasUnknown++;
+    else if (txs.some((t) => t.fields.src === t.fields.dst)) hasSelf++;
+    else if (txs.length > 0) nonEmptyKnownDistinct++;
+  }
+  assert.ok(nonEmptyKnownDistinct >= 15, `expected >=15 non-empty known-distinct batches, got ${nonEmptyKnownDistinct}`);
+  assert.ok(hasUnknown >= 10, `expected >=10 UnknownAccount batches, got ${hasUnknown}`);
+  assert.ok(hasSelf >= 10, `expected >=10 SelfTransfer batches, got ${hasSelf}`);
 });
