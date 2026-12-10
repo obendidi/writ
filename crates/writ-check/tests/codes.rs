@@ -77,6 +77,10 @@ fn codes_are_unique_and_documented() {
     let mut seen = std::collections::BTreeSet::new();
     for c in writ_syntax::codes::CODES {
         assert!(seen.insert(c.code), "{} is listed twice", c.code);
-        assert!(!c.summary.is_empty() && !c.detail.is_empty(), "{} lacks text", c.code);
+        assert!(
+            !c.summary.is_empty() && !c.detail.is_empty(),
+            "{} lacks text",
+            c.code
+        );
     }
 }

@@ -212,3 +212,14 @@ fn format_refuses_broken_syntax() {
     let err = writ_syntax::format("writ m\n\ntype A = int where (\n", "m.writ").unwrap_err();
     assert!(err.iter().any(|d| d.code == "E_SYNTAX"));
 }
+
+#[test]
+fn duplicate_clause_blocks_are_merged_with_their_comments() {
+    let src = "writ m\n\nfn f(x: int) -> int:\n    ensures:\n        result > 0\n    # second block\n    ensures:  # merged\n        result > x\n";
+    let out = fmt(src);
+    assert_eq!(
+        out,
+        "writ m\n\nfn f(x: int) -> int:\n    ensures:\n        # second block\n        # merged\n        result > 0\n        result > x\n"
+    );
+    assert_eq!(fmt(&out), out);
+}

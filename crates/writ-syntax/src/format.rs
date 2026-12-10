@@ -350,11 +350,13 @@ impl<'a> Printer<'a> {
             let names: Vec<&str> = f.effects.iter().map(|n| n.name.as_str()).collect();
             let l = header_line(Clause::Effects, Some(f.effects[0].span.line + 1));
             self.line(l, 4, format!("effects: {}", names.join(", ")));
+            self.absorb_duplicates(f, Clause::Effects);
         }
-        self.expr_clause(Clause::Requires, &f.requires, &header_line);
+        self.expr_clause(f, Clause::Requires, &f.requires, &header_line);
         if !f.raises.is_empty() {
             let l = header_line(Clause::Raises, Some(f.raises[0].span.line));
             self.line(l, 4, "raises:".into());
+            self.absorb_duplicates(f, Clause::Raises);
             for r in &f.raises {
                 let when = r
                     .when
@@ -364,11 +366,12 @@ impl<'a> Printer<'a> {
                 self.line(r.span.line, 8, format!("{}{when}", r.variant.name));
             }
         }
-        self.expr_clause(Clause::Ensures, &f.ensures, &header_line);
-        self.expr_clause(Clause::OnRaise, &f.on_raise, &header_line);
+        self.expr_clause(f, Clause::Ensures, &f.ensures, &header_line);
+        self.expr_clause(f, Clause::OnRaise, &f.on_raise, &header_line);
         if !f.examples.is_empty() {
             let l = header_line(Clause::Examples, Some(f.examples[0].span.line));
             self.line(l, 4, "examples:".into());
+            self.absorb_duplicates(f, Clause::Examples);
             for x in &f.examples {
                 let raises = x
                     .raises
@@ -380,8 +383,33 @@ impl<'a> Printer<'a> {
         }
     }
 
+    /// Comments on the header line of a second block of the same clause (merged into the
+    /// first), printed below the merged header.
+    fn absorb_duplicates(&mut self, f: &FnDecl, c: Clause) {
+        let lines: Vec<u32> = self
+            .trivia
+            .clause_lines
+            .get(&f.span.start)
+            .map(|hs| {
+                hs.iter()
+                    .filter(|(k, _)| *k == c)
+                    .skip(1)
+                    .map(|(_, l)| *l)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for l in lines {
+            let mut cs: Vec<usize> = self.before.remove(&l).unwrap_or_default();
+            cs.extend(self.trailing.remove(&l).unwrap_or_default());
+            for i in cs {
+                self.comment(i, 8);
+            }
+        }
+    }
+
     fn expr_clause(
         &mut self,
+        f: &FnDecl,
         c: Clause,
         es: &[Expr],
         header_line: &dyn Fn(Clause, Option<u32>) -> u32,
@@ -391,6 +419,7 @@ impl<'a> Printer<'a> {
         }
         let l = header_line(c, Some(es[0].span.line));
         self.line(l, 4, c.header().to_string());
+        self.absorb_duplicates(f, c);
         for e in es {
             self.line(e.span.line, 8, self.expr(e));
         }
