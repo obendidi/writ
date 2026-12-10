@@ -31,7 +31,7 @@ struct Cli {
 enum Command {
     /// Parse and type-check contracts.
     Check(cmd::check::Args),
-    /// Print contracts in canonical form (or check that they already are).
+    /// Rewrite contracts in canonical form (or, with --check, report the ones that are not).
     Fmt(cmd::fmt::Args),
     /// Emit the runtime IR for a contract module.
     Ir(cmd::ir::Args),
