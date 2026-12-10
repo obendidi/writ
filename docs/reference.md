@@ -13,8 +13,10 @@ Contracts contain no implementation code. Every construct has exactly one spelli
 - Indentation is significant: exactly 4 spaces per level. A tab in indentation is `E_TAB`. The lexer emits
   `NEWLINE`, `INDENT`, and `DEDENT` tokens as Python does. Blank lines and comment-only lines are ignored
   for indentation. Newlines inside `()`, `[]`, `{}` are ignored.
-- Identifiers: `[A-Za-z_][A-Za-z0-9_]*`. Type, enum, port, and variant names are `UpperCamelCase`
-  (`E_NAME_CASE` otherwise). Functions, fields, parameters, state variables, and laws are `snake_case`.
+- Identifiers: `[A-Za-z_][A-Za-z0-9_]*`. Type, enum, and port names are `UpperCamelCase`. Variant names are
+  `UpperCamelCase` or `UPPER_SNAKE_CASE` (so existing error codes such as `UNKNOWN_COUPON` can be declared
+  as they are). Functions, fields, parameters, state variables, and laws are `snake_case`
+  (`E_NAME_CASE` otherwise).
 - Integer literals: `0`, `42`, `1_000_000`. Float literals: `1.5`, `0.25` (a digit on both sides of `.`).
   String literals: `"..."` only, with escapes `\n \t \r \" \\ \u{1F600}`. f-strings: `f"TX:{t.src}"`.
 - `true`, `false`, `none`.
@@ -294,6 +296,10 @@ in every runtime.
 
 Special names: `result` (in `ensures`), `error` (in `on raise`), `it` (in `where`), `prev` (in a source
 method's return refinement), `old(x)` (pre-call value of a `mut` parameter or a model port's state).
+
+Optional values are narrowed by a preceding test in the same expression: after `x != none` (or
+`x is not none` spelled as `x != none`) on the left of `and` or `implies`, or in the condition of
+`a if x != none else b`, `x` has its non-optional type on the right.
 
 Evaluating a contract expression can fail, for example `m[k]` with a missing key or division by zero.
 That is a contract bug (`E_EVAL`), reported against the contract line, never blamed on the implementation.
