@@ -1,0 +1,16 @@
+implements slug
+
+fn slugify(title):
+    lowered = title.lower()
+    parts = []
+    current = ""
+    for c in lowered:
+        if ("a" <= c <= "z") or ("0" <= c <= "9"):
+            current = current + c
+        else:
+            if current != "":
+                parts = parts + [current]
+                current = ""
+    if current != "":
+        parts = parts + [current]
+    return "-".join(parts)
