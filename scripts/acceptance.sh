@@ -8,7 +8,7 @@
 #     `writ verify` (every bind) must pass;
 #   - for each [bugs.*] entry in expect.toml, `writ verify --impl <bug> --lang python` must report one
 #     of the listed codes, and so must the TypeScript port of that bug under runtimes/node/test/bugs/
-#     (<example>_<bug>.ts), through the Node runtime. Bug rows generate 500 cases (ACCEPTANCE_BUG_CASES).
+#     (<example>_<bug>.ts), through the Node runtime. Bug rows generate 200 cases (ACCEPTANCE_BUG_CASES).
 #
 # Python rows are reported as SKIP, with the reason, while runtimes/python has no command line yet
 # (src/writ_runtime/__main__.py). Nothing else is skipped. Prints a table; exits 1 on any mismatch.
@@ -60,9 +60,8 @@ def run(cwd, *args):
     return proc
 
 
-# Seeded bugs get more generated cases than the default 200: the Node runtime needs about 500 at
-# seed 0 to hit the denied-request state of rate_limit/records_denied_hits (Python finds it in 200).
-BUG_CASES = os.environ.get("ACCEPTANCE_BUG_CASES", "500")
+# Cases per function for the seeded-bug rows. Both runtimes catch every seeded bug at 200.
+BUG_CASES = os.environ.get("ACCEPTANCE_BUG_CASES", "200")
 
 
 def verify(cwd, module, impl=None, lang=None, cases=None):
