@@ -5,4 +5,4 @@ __pycache__/
 node_modules/
 .hypothesis/
 .DS_Store
-.writ/gaps.json
+**/.writ/gaps.json
