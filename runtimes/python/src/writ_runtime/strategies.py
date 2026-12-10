@@ -23,6 +23,15 @@ from .values import EnumVal, Record
 
 MAX_COLLECTION = 8
 MAX_TEXT = 12
+# One input attempt in LARGE_ONE_IN is drawn in "large" mode: unbounded strings and collections near
+# these caps, integers near machine and float-exact limits, refined values at their bounds.
+LARGE_ONE_IN = 16
+LARGE_TEXT = 120
+LARGE_COLLECTION = 40
+BIG_INTS = [
+    2**31 - 1, 2**31, -(2**31), -(2**31) - 1, 2**32, 2**32 + 1, 2**53, 2**53 + 1, -(2**53), -(2**53) - 1,
+    2**63 - 1, 2**63, -(2**63), 2**64, 10**18, 10**30,
+]
 
 _ASCII = list("abcxyz019 -_.:!/ABZ")
 _UNICODE = list("\u00e9\u00c9\u00e0\u00fc\u00f1\u00e7\u00f8\u00df\u00c0\ufb01\uff21\u0131\u0130\u03a9\u0436\u05d0\u4e2d\U0001f600\u0301\u00a0\t\n\u200b")
@@ -100,12 +109,18 @@ def _subject(e: dict) -> str | None:
 
 
 class StrategyBuilder:
-    def __init__(self, contract, conv, hints: dict[str, list] | None = None):
+    def __init__(self, contract, conv, hints: dict[str, list] | None = None, literals: list[str] | None = None):
         self.c = contract
         self.conv = conv
         self.hints = hints or {}
+        # Strings written in the contract (literals and examples): their characters and the strings
+        # themselves are a third source of text, so parser contracts get inputs in their own syntax.
+        self.literals = [s for s in (literals or []) if 0 < len(s) <= 24][:64]
+        chars = sorted({ch for s in (literals or []) for ch in s if ch.isprintable()})
+        self.literal_chars = chars[:96]
         self._cache: dict[int, st.SearchStrategy] = {}
         self._pools: dict[str, list] = {}
+        self.large = False  # set per input attempt by the session (`LARGE_ONE_IN`)
         self._pool_getters: dict = {}
         self._member_cache: dict = {}
 
@@ -285,10 +300,11 @@ class StrategyBuilder:
             walk(t)
         return list(out.values())
 
-    def snapshot_pools(self) -> dict:
-        return dict(self._pools)
+    def snapshot_pools(self):
+        return dict(self._pools), self.large
 
-    def restore_pools(self, pools: dict):
+    def restore_pools(self, snapshot):
+        pools, self.large = snapshot
         self._pools.clear()
         self._pools.update(pools)
 
@@ -302,7 +318,8 @@ class StrategyBuilder:
     def _anon_pool(self, t: TPrim):
         """Unrefined `str` and `int` values share an anonymous pool per type, so a `str` parameter can
         hit the keys of a `map[str, ...]` even in contracts without named aliases."""
-        return self._pool_named("~" + t.name, self._prim(t.name, _Bounds()), [])
+        hints = self.literals if t.name == "str" else []
+        return self._pool_named("~" + t.name, self._prim(t.name, _Bounds()), hints)
 
     def _pool_named(self, name: str, member: st.SearchStrategy, hints: list):
         """`get(draw) -> list`: the current attempt's pool for `name`, drawn on first use."""
@@ -428,26 +445,35 @@ class StrategyBuilder:
             return st.one_of(st.none(), self._structural(t.inner, env, b) if _has_bounds(b) else self.strategy(t.inner))
         min_size = max(b.len_lo or 0, 0)
         max_size = b.len_hi if b.len_hi is not None else max(MAX_COLLECTION, min_size)
+        big_min, big_max = self._large_sizes(b, min_size, LARGE_COLLECTION)
         if isinstance(t, TList):
             if b.choices is not None:
                 return st.sampled_from(b.choices) if b.choices else st.nothing()
-            return st.lists(self.strategy(t.elem), min_size=min_size, max_size=max_size)
+            return self._by_mode(
+                st.lists(self.strategy(t.elem), min_size=min_size, max_size=max_size),
+                st.lists(self.strategy(t.elem), min_size=big_min, max_size=big_max),
+            )
         if isinstance(t, TSet):
             if b.choices is not None:
                 return st.sampled_from(b.choices) if b.choices else st.nothing()
             info = self._pool_info(t.elem)
             plain = st.sets(self.strategy(t.elem), min_size=min_size, max_size=max_size)
+            large = st.sets(self.strategy(t.elem), min_size=min(big_min, 4), max_size=big_max)
             if info is None:
-                return plain
-            return _mostly(self._pooled_keys(t.elem, info, min_size, max_size, None, True), plain)
+                return self._by_mode(plain, large)
+            return self._by_mode(_mostly(self._pooled_keys(t.elem, info, min_size, max_size, None, True), plain), large)
         if isinstance(t, TMap):
             if b.choices is not None:
                 return st.sampled_from(b.choices) if b.choices else st.nothing()
             info = self._pool_info(t.key)
             plain = st.dictionaries(self.strategy(t.key), self.strategy(t.val), min_size=min_size, max_size=max_size)
+            large = st.dictionaries(
+                self.strategy(t.key), self.strategy(t.val), min_size=min(big_min, 4), max_size=big_max
+            )
             if info is None:
-                return plain
-            return _mostly(self._pooled_keys(t.key, info, min_size, max_size, self.strategy(t.val), False), plain)
+                return self._by_mode(plain, large)
+            pooled = self._pooled_keys(t.key, info, min_size, max_size, self.strategy(t.val), False)
+            return self._by_mode(_mostly(pooled, plain), large)
         if isinstance(t, TTuple):
             return st.tuples(*[self.strategy(i) for i in t.items])
         if isinstance(t, TRecord):
@@ -465,7 +491,15 @@ class StrategyBuilder:
             hi = None if b.hi is None else (math.ceil(b.hi) - 1 if b.hi_strict or b.hi != math.ceil(b.hi) else int(b.hi))
             if lo is not None and hi is not None and lo > hi:
                 return st.nothing()
-            return st.integers(min_value=lo, max_value=hi)
+            normal = st.integers(min_value=lo, max_value=hi)
+            edges = [v for v in BIG_INTS if (lo is None or v >= lo) and (hi is None or v <= hi)]
+            for v in (lo, hi):
+                if v is not None:
+                    edges += [x for x in (v, v + 1, v - 1) if (lo is None or x >= lo) and (hi is None or x <= hi)]
+            edges = sorted(set(edges), key=lambda v: (abs(v), v))
+            if not edges:
+                return normal
+            return self._by_mode(normal, _either(st.sampled_from(edges), normal))
         if name == "float":
             lo = None if b.lo is None else float(b.lo)
             hi = None if b.hi is None else float(b.hi)
@@ -484,13 +518,51 @@ class StrategyBuilder:
             max_size = b.len_hi if b.len_hi is not None else max(MAX_TEXT, min_size)
             if min_size > max_size:
                 return st.nothing()
-            return _either(
+            big_min, big_max = self._large_sizes(b, min_size, LARGE_TEXT)
+            normal = _either(
                 st.text(alphabet=SIMPLE_CHARS, min_size=min_size, max_size=max_size),
                 st.text(alphabet=TEXT_CHARS, min_size=min_size, max_size=max_size),
+            )
+            if self.literal_chars:
+                normal = _one_in_three(self._contract_text(min_size, b.len_hi), normal)
+            return self._by_mode(
+                normal,
+                _either(
+                    st.text(alphabet=SIMPLE_CHARS, min_size=big_min, max_size=big_max),
+                    st.text(alphabet=TEXT_CHARS, min_size=big_min, max_size=big_max),
+                ),
             )
         if name == "bool":
             return st.booleans()
         return st.none()
+
+    def _contract_text(self, min_size: int, max_size: int | None) -> st.SearchStrategy:
+        """Text built from the contract's own strings and characters: whole literals mixed with single
+        characters, e.g. `1h30m`, `a=b`, `@name`. Unbounded text may run past MAX_TEXT here."""
+        pieces = [st.sampled_from(self.literal_chars)]
+        if self.literals:
+            pieces.insert(0, st.sampled_from(self.literals))
+        cap = max_size if max_size is not None else max(MAX_TEXT * 3, min_size)
+        if max_size is not None and max_size <= 16:
+            return st.text(alphabet=st.sampled_from(self.literal_chars), min_size=min_size, max_size=max_size)
+        text = st.lists(st.one_of(*pieces), max_size=8).map("".join)
+        return text.filter(lambda s: min_size <= len(s) <= cap)
+
+    def _large_sizes(self, b: _Bounds, min_size: int, cap: int) -> tuple[int, int]:
+        """Sizes for large mode: at the upper length bound when there is one, else half the cap to the cap."""
+        if b.len_hi is not None:
+            return max(min_size, b.len_hi - 1), b.len_hi
+        return max(min_size, cap // 2), max(cap, min_size)
+
+    def _by_mode(self, normal: st.SearchStrategy, large: st.SearchStrategy) -> st.SearchStrategy:
+        """`normal`, or `large` while the current input attempt is in large mode (`self.large`)."""
+        builder = self
+
+        @st.composite
+        def draw(d):
+            return d(large) if builder.large else d(normal)
+
+        return draw()
 
     def _record(self, t: TRecord):
         fields = [(n, self.strategy(ft)) for n, ft in t.fields]
@@ -540,6 +612,17 @@ def _either(a: st.SearchStrategy, b: st.SearchStrategy) -> st.SearchStrategy:
     @st.composite
     def draw(d):
         return d(b) if d(_COIN) else d(a)
+
+    return draw()
+
+
+_THIRD = st.integers(0, 2)
+
+
+def _one_in_three(rare: st.SearchStrategy, usual: st.SearchStrategy) -> st.SearchStrategy:
+    @st.composite
+    def draw(d):
+        return d(rare) if d(_THIRD) == 2 else d(usual)
 
     return draw()
 

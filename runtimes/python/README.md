@@ -58,21 +58,31 @@ that imports the bound file and runs one call at a time over two private pipes (
   sandbox (`docs/trust.md`).
 
 Per-call overhead is one round trip on the pipes plus one per source or model port call (sink calls are
-sent without waiting). Verifying ledger at 200 cases takes 1.1-1.4 s (measured, Apple M4 Pro), of which
+sent without waiting). Verifying ledger at 200 cases takes 1.6-2.0 s (measured, Apple M4 Pro), of which
 the fresh-process replay is about 0.1 s.
 
 ## How a function is verified
 
 1. **Generation** (`strategies.py`). Hypothesis strategies come from the contract types. Refinements of
    common shapes become bounds (`a <= it <= b`, `len(it)` bounds, `it in {...}`, conjunctions, and
-   `prev` bounds resolved per call); anything else is a filter. Collections hold at most 8 elements.
+   `prev` bounds resolved per call); anything else is a filter. Collections hold at most 8 elements and
+   unrefined strings 12 characters, except in **large mode**: one input attempt in 16 draws unrefined
+   strings of 60-120 characters, unrefined collections of 20-40 elements, integers mixed with values near
+   2^31, 2^32, 2^53, 2^63, and 2^64, and refined values at their bounds (`LARGE_*` and `BIG_INTS` in
+   `strategies.py`). Shrinking leaves large mode when the failure does not need it.
+   Strings mix a short ASCII alphabet, a wider alphabet with non-ASCII characters, and, one draw in three
+   when the contract has string literals, text built from those literals (examples included), whole and
+   character by character, which gives parser contracts inputs in their own syntax.
    Values of a named alias come mostly from a per-attempt pool of 1-4 values, and unrefined `str`/`int`
    share an anonymous pool, so map keys and lookups collide. Maps keyed by a pooled type include most
-   pool members. Values written in `examples:` seed the pools and parameters.
+   pool members. Values written in `examples:` seed the pools and parameters, and the contract's string
+   literals seed the `str` pool.
 2. **Error regions.** When a function has `raises ... when` conditions that depend only on its
-   arguments, each case either draws freely, targets "no condition holds", or targets one condition,
-   retrying a bounded number of times and preferring non-empty collections. This is what lets 200 cases
-   reach both the `ensures` path and every error path of `ledger`.
+   arguments, each case either draws freely, targets "no condition holds" (the only region where
+   `ensures` runs, which gets an extra quarter of the cases), or targets one condition, retrying up to
+   30 times and preferring non-empty collections. A `requires` clause that bounds one argument alone
+   (`len(txs) <= 8`) narrows that argument's generator; the clause is still checked. This is what lets
+   200 cases reach both the `ensures` path and every error path of `ledger`.
 3. **The call** (`runner.py`, `ports.py`, `subjects.py`). Arguments are converted to native values
    (reference §3) and sent to the subject. Ports get recording fakes in the referee: sinks record, sources
    draw from Hypothesis (respecting `prev`), models run the contract's bodies. The subject captures stdout

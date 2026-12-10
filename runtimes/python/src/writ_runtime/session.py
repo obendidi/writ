@@ -12,9 +12,9 @@ from .evaluator import CMP_SYMBOLS, EvalContext, NO_CALLS, names_in, unparse
 from .ports import ReplayResponder, Responder, ScriptResponder, ZeroResponder, initial_state
 from .render import render
 from .runner import Outcome, Runner, Unconvertible
-from .strategies import StrategyBuilder, collect_hints
+from .strategies import LARGE_ONE_IN, StrategyBuilder, collect_hints
 from .subjects import SubjectError, SubjectFn
-from .types import zero_value
+from .types import TRefined, zero_value
 from .values import PortSetup
 
 CODE_ORDER = [
@@ -40,7 +40,7 @@ NO_SHRINK = {"V_TIMEOUT", "V_NONDETERMINISTIC", "V_REQUIRES_UNSATISFIABLE"}
 # after the run.
 REPLAY_CASES = 1000
 RESTRICTIVE = 0.05
-HAPPY_TRIES = 20
+HAPPY_TRIES = 30
 
 FAILED = object()
 
@@ -190,7 +190,7 @@ class Session:
         self.alias_hints: dict[str, list] = {}
         self.param_hints: dict[tuple[str, str], list] = {}
         self._collect_hints()
-        self.builder = StrategyBuilder(contract, self.conv, self.alias_hints)
+        self.builder = StrategyBuilder(contract, self.conv, self.alias_hints, _contract_strings(contract))
         self._param_strats: dict = {}
         self._whens: dict = {}
         self._targets: dict = {}
@@ -276,15 +276,34 @@ class Session:
 
     # ---- generation --------------------------------------------------------------------------
 
+    def _requires_type(self, spec, p):
+        """`p`'s type narrowed by the `requires` clauses that are simple bounds on `p` alone
+        (`len(txs) <= 8`, `0 < x < 100`), so generation does not waste cases outside them; the clauses
+        are still checked as `requires`."""
+        others = {q.name for q in spec.params if q.name != p.name} | set(self.c.fns) | {"result", "error"}
+        t = p.type
+        for cl in spec.requires:
+            names = names_in(cl.ir)
+            if p.name not in names or names & others:
+                continue
+            pred_ir = _rename(cl.ir, p.name, "it")
+            bounds = self.builder._bounds([pred_ir], {})
+            if bounds.residual:
+                continue
+            pred = self.c.compiler.compile(pred_ir, frozenset({"it"}))
+            t = TRefined(t, pred_ir, pred, False, cl.text)
+        return t
+
     def param_strategy(self, spec, p):
         key = (spec.name, p.name)
         s = self._param_strats.get(key)
         if s is None:
-            s = self.builder.strategy(p.type)
+            t = self._requires_type(spec, p)
+            s = self.builder.strategy(t)
             hints = []
             for h in self.param_hints.get(key, []):
                 try:
-                    if self.conv.conforms(p.type, h):
+                    if self.conv.conforms(t, h):
                         hints.append(h)
                 except EvalError:
                     pass
@@ -341,20 +360,19 @@ class Session:
 
     def _target_strategy(self, n: int, favor_ok: bool = False):
         """Which region a case targets: 0 draws freely, 1 means no `when` holds, 2.. one `when` each.
-        `favor_ok` (used by `gaps`, whose differences mostly live where no error is required) targets
-        "no `when` holds" in half of the cases."""
+        "No `when` holds" is the only region where `ensures` runs, so it gets an extra quarter of the cases
+        (half with `favor_ok`, which `gaps` uses: its differences mostly live there)."""
         strat = self._targets.get((n, favor_ok))
         if strat is None:
             base = st.integers(0, n + 1)
-            if favor_ok:
-                coin = st.integers(0, 1)
+            extra = st.integers(0, 1) if favor_ok else st.integers(0, 3)
+            hit = 1 if favor_ok else 3
 
-                @st.composite
-                def biased(d):
-                    return 1 if d(coin) else d(base)
+            @st.composite
+            def biased(d):
+                return 1 if d(extra) == hit else d(base)
 
-                base = biased()
-            strat = self._targets[(n, favor_ok)] = base
+            strat = self._targets[(n, favor_ok)] = biased()
         return strat
 
     def _holding(self, spec, whens, args, port_states) -> list:
@@ -381,6 +399,7 @@ class Session:
 
     def _draw_once(self, spec, data):
         self.builder.new_epoch()
+        self.builder.large = data.draw(_LARGE) == LARGE_ONE_IN - 1
         for get in self._pool_getters(spec):
             get(data.draw)
         args = {p.name: data.draw(self.param_strategy(spec, p)) for p in spec.value_params}
@@ -934,6 +953,7 @@ class Session:
         def make_body(target: str | None):
             def body(data):
                 self.builder.new_epoch()
+                self.builder.large = data.draw(_LARGE) == LARGE_ONE_IN - 1
                 for get in law_pools:
                     get(data.draw)
                 env = {b.name: data.draw(self.builder.strategy(b.type)) for b in spec.binders}
@@ -1068,6 +1088,41 @@ class Session:
 
 
 _EIGHTH = st.integers(0, 7)
+_LARGE = st.integers(0, LARGE_ONE_IN - 1)
+
+
+def _contract_strings(contract) -> list[str]:
+    """Every string literal in the contract (f-string text included), in order of appearance."""
+    seen: dict[str, None] = {}
+
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get("e") == "str" and isinstance(x.get("value"), str):
+                seen.setdefault(x["value"])
+            elif x.get("p") == "lit" and isinstance(x.get("text"), str):
+                seen.setdefault(x["text"])
+            for k, v in x.items():
+                if k != "span":
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    for table in (contract.types, contract.ports, contract.defs, contract.fns):
+        walk(list(table.values()))
+    walk(contract.laws_ir)
+    return list(seen)
+
+
+def _rename(e, old: str, new: str):
+    """A copy of an IR expression with every `name` node `old` renamed to `new`."""
+    if isinstance(e, dict):
+        if e.get("e") == "name" and e.get("name") == old:
+            return {**e, "name": new}
+        return {k: (_rename(v, old, new) if k != "span" else v) for k, v in e.items()}
+    if isinstance(e, list):
+        return [_rename(x, old, new) for x in e]
+    return e
 
 
 def _with_hints(base, hints: list):
