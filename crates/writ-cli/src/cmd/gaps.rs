@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use writ_syntax::ast::Item;
+
 use writ_syntax::diag::Diagnostic;
 
 use super::Ctx;
@@ -498,6 +499,7 @@ fn add_colon(head: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     const WITH_EXAMPLES: &str = "writ slug\n\nfn slugify(title: str) -> str:\n    ensures:\n        len(result) <= len(title)\n    examples:\n        slugify(\"Hello World\") == \"hello-world\"\n        slugify(\"\") == \"\"\n\nfn other(x: int) -> int\n";
 
@@ -561,6 +563,106 @@ mod tests {
         assert!(append_example(WITH_EXAMPLES, "slug.writ", "nope", "x == 1").is_err());
         let err = append_example(WITH_EXAMPLES, "slug.writ", "slugify", "slugify(((").unwrap_err();
         assert!(err.contains("would break"), "{err}");
+    }
+
+    fn gap_project(name: &str) -> (PathBuf, String) {
+        let root = std::env::temp_dir().join(format!(
+            "writ-gaps-{}-{name}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(root.join("contracts")).unwrap();
+        std::fs::create_dir_all(root.join(".writ")).unwrap();
+        std::fs::write(
+            root.join("writ.toml"),
+            "[writ]\ncontracts = \"contracts\"\n",
+        )
+        .unwrap();
+        let source = "writ slug\nbind python \"src/slug.py\"\n\nfn slugify(title: str) -> str:\n    examples:\n        slugify(\"A\") == \"a\"\n\nfn other(x: int) -> int\n";
+        std::fs::write(root.join("contracts/slug.writ"), source).unwrap();
+        let root = root.canonicalize().unwrap();
+        let sha = writ_seal::sha256_hex(source.as_bytes());
+        let gaps = json!({"writ": "0.1.0", "gaps": [
+            {"id": "slugify-1", "module": "slug", "fn": "slugify", "file": "contracts/slug.writ", "contract_sha256": sha,
+             "examples": {"A": "slugify(\"Caf\u{e9}\") == \"cafe\"", "B": "slugify(\"Caf\u{e9}\") == \"caf\""}},
+            {"id": "other-1", "module": "slug", "fn": "other", "file": "contracts/slug.writ", "contract_sha256": sha,
+             "examples": {"A": "other(1) == 1", "B": "other(1) == 2"}},
+        ]});
+        std::fs::write(root.join(".writ/gaps.json"), gaps.to_string()).unwrap();
+        (root, source.to_string())
+    }
+
+    fn answer_args(answers: &[&str]) -> Args {
+        Args {
+            answers: answers.iter().map(|s| s.to_string()).collect(),
+            ..Args::default()
+        }
+    }
+
+    #[test]
+    fn answering_edits_the_right_function_and_keeps_the_other_questions_valid() {
+        let (root, source) = gap_project("answer");
+        let ctx = Ctx {
+            root: Some(root.clone()),
+            json: false,
+        };
+        assert_eq!(answer(&ctx, &answer_args(&["slugify-1=b"]), true), 0);
+        let edited = std::fs::read_to_string(root.join("contracts/slug.writ")).unwrap();
+        assert_eq!(
+            edited,
+            source.replace(
+                "        slugify(\"A\") == \"a\"\n",
+                "        slugify(\"A\") == \"a\"\n        slugify(\"Caf\u{e9}\") == \"caf\"\n"
+            )
+        );
+        // The answered question is gone; the other still matches the new file.
+        let left: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join(".writ/gaps.json")).unwrap())
+                .unwrap();
+        let ids: Vec<&str> = left["gaps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["other-1"]);
+        assert_eq!(answer(&ctx, &answer_args(&["other-1=A"]), true), 0);
+        let edited = std::fs::read_to_string(root.join("contracts/slug.writ")).unwrap();
+        assert!(
+            edited.ends_with("fn other(x: int) -> int:\n    examples:\n        other(1) == 1\n"),
+            "{edited}"
+        );
+    }
+
+    #[test]
+    fn answering_needs_a_terminal_a_known_id_and_a_fresh_contract() {
+        let (root, source) = gap_project("refuse");
+        let ctx = Ctx {
+            root: Some(root.clone()),
+            json: false,
+        };
+        assert_eq!(answer(&ctx, &answer_args(&["slugify-1=A"]), false), 2);
+        assert_eq!(answer(&ctx, &answer_args(&["nope-9=A"]), true), 2);
+        assert_eq!(answer(&ctx, &answer_args(&["slugify-1=Z"]), true), 2);
+        assert_eq!(answer(&ctx, &answer_args(&["slugify-1"]), true), 2);
+        std::fs::write(
+            root.join("contracts/slug.writ"),
+            format!("{source}# edited\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            answer(&ctx, &answer_args(&["slugify-1=A"]), true),
+            2,
+            "stale questions must be refused"
+        );
+        assert!(
+            std::fs::read_to_string(root.join("contracts/slug.writ"))
+                .unwrap()
+                .ends_with("# edited\n")
+        );
     }
 
     #[test]

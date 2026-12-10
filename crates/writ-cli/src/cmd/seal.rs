@@ -273,3 +273,163 @@ fn offer_first_signer(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    fn unique(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "writ-seal-cmd-{}-{name}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.canonicalize().unwrap()
+    }
+
+    struct Fixture {
+        root: PathBuf,
+        key: PathBuf,
+    }
+
+    fn fixture(name: &str, contract: &str) -> Fixture {
+        let root = unique(name);
+        std::fs::create_dir_all(root.join("contracts")).unwrap();
+        std::fs::write(
+            root.join("writ.toml"),
+            "[writ]\ncontracts = \"contracts\"\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("contracts/m.writ"), contract).unwrap();
+        let keys = unique(&format!("{name}-keys"));
+        let key = keys.join("alice");
+        let ok = Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "alice", "-f"])
+            .arg(&key)
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        Fixture { root, key }
+    }
+
+    const CONTRACT: &str =
+        "writ m\n\nfn double(x: int) -> int:\n    ensures:\n        result == x * 2\n";
+
+    fn seal_with(f: &Fixture, answers: &str) -> (u8, String) {
+        let ctx = Ctx {
+            root: Some(f.root.clone()),
+            json: false,
+        };
+        let args = Args {
+            key: Some(f.key.clone()),
+            signer: Some("alice@example.com".into()),
+            no_lint: true,
+            runtime: RuntimeArgs::default(),
+        };
+        let mut out = Vec::new();
+        let code = execute(
+            &ctx,
+            &args,
+            &HumanApproval::unchecked(),
+            &mut answers.as_bytes(),
+            &mut out,
+        );
+        (code, String::from_utf8(out).unwrap())
+    }
+
+    #[test]
+    fn first_seal_offers_to_create_allowed_signers_then_signs() {
+        let f = fixture("first", CONTRACT);
+        let (code, text) = seal_with(&f, "y\ny\n");
+        assert_eq!(code, 0, "{text}");
+        assert!(text.contains("new        contracts/m.writ"), "{text}");
+        assert!(text.contains("+fn double(x: int) -> int:"), "{text}");
+        assert!(
+            text.contains("does not exist. It lists who may approve contracts"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Sealed 1 contract(s) as alice@example.com"),
+            "{text}"
+        );
+        let signers = std::fs::read_to_string(f.root.join(".writ/allowed_signers")).unwrap();
+        assert!(
+            signers.starts_with("alice@example.com namespaces=\"writ-seal\" ssh-ed25519 "),
+            "{signers}"
+        );
+        assert!(f.root.join("writ.lock").is_file());
+        assert!(f.root.join(".writ/sealed/m.writ").is_file());
+    }
+
+    #[test]
+    fn declining_signs_nothing_and_a_second_seal_has_nothing_to_do() {
+        let f = fixture("decline", CONTRACT);
+        let (code, text) = seal_with(&f, "y\nn\n");
+        assert_eq!(code, 1, "{text}");
+        assert!(text.contains("Not sealed."), "{text}");
+        assert!(!f.root.join("writ.lock").exists());
+
+        let (code, _) = seal_with(&f, "y\n");
+        assert_eq!(code, 0);
+        let (code, text) = seal_with(&f, "");
+        assert_eq!(code, 0);
+        assert!(text.contains("Nothing to seal"), "{text}");
+    }
+
+    #[test]
+    fn a_changed_contract_shows_its_diff_and_stays_sealed_as_before_when_declined() {
+        let f = fixture("diff", CONTRACT);
+        assert_eq!(seal_with(&f, "y\ny\n").0, 0);
+        let lock_before = std::fs::read_to_string(f.root.join("writ.lock")).unwrap();
+        std::fs::write(
+            f.root.join("contracts/m.writ"),
+            CONTRACT.replace("x * 2", "x + x"),
+        )
+        .unwrap();
+        let (code, text) = seal_with(&f, "n\n");
+        assert_eq!(code, 1, "{text}");
+        assert!(text.contains("modified   contracts/m.writ"), "{text}");
+        assert!(text.contains("-        result == x * 2"), "{text}");
+        assert!(text.contains("+        result == x + x"), "{text}");
+        assert_eq!(
+            std::fs::read_to_string(f.root.join("writ.lock")).unwrap(),
+            lock_before
+        );
+    }
+
+    #[test]
+    fn invisible_characters_are_shown_before_the_prompt() {
+        let f = fixture(
+            "invisible",
+            &CONTRACT.replace("-> int:", "-> int:  # note\u{200b}"),
+        );
+        let (_, text) = seal_with(&f, "n\n");
+        let warn = text.find("warning:").expect(&text);
+        let prompt = text
+            .find("Seal 1 contract(s)")
+            .or_else(|| text.find("Create it?"))
+            .expect(&text);
+        assert!(warn < prompt, "{text}");
+        assert!(text.contains("U+200B"), "{text}");
+    }
+
+    #[test]
+    fn contract_errors_block_sealing() {
+        let f = fixture(
+            "errors",
+            "writ m\n\nfn f(x: int) -> int:\n    ensures:\n        result == nope\n",
+        );
+        let (code, text) = seal_with(&f, "y\ny\n");
+        assert_eq!(code, 1, "{text}");
+        assert!(
+            text.contains("fix the contract errors above first"),
+            "{text}"
+        );
+        assert!(!f.root.join("writ.lock").exists());
+    }
+}
