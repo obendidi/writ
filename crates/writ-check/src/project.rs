@@ -219,6 +219,7 @@ pub fn check_sources(root: &Path, files: Vec<(PathBuf, String)>) -> (Project, Ve
         m.scope = scope;
         m.env = env;
     }
+    diags.sort_by(|a, b| (&a.file, a.line, a.col).cmp(&(&b.file, b.line, b.col)));
     (
         Project {
             root: root.to_path_buf(),

@@ -4,6 +4,7 @@
 
 mod check;
 mod config;
+mod expr;
 mod ir;
 mod project;
 mod ty;
