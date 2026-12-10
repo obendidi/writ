@@ -75,9 +75,11 @@ message is enough) and ask the human to apply it and run `writ seal`.
 6. When it is green, tell the human what changed. If the contract leaves behavior open that you had
    to decide, say so and suggest they run `writ gaps`.
 
-A Stop hook runs `writ verify --ci --json` (the checks CI runs, including the seal) when you try to
-finish and blocks a few times while it fails. Treat that as the same loop, not as an obstacle to route
-around; when the failure is a seal, tell the human, because only they can fix it.
+A Stop hook checks when you try to finish. It blocks a few times while a sealed contract changed or is
+missing, the lock signature is invalid, or the implementation of a sealed contract fails `writ verify`.
+Treat that as the same loop, not as an obstacle to route around; when the failure is a seal, tell the
+human, because only they can fix it. It does not block on an unsealed draft: after drafting, stop, and
+the human is told that contracts await their review.
 
 ## Seal diagnostics
 

@@ -40,10 +40,12 @@ rows = []  # (case, attack, result, detail)
 
 
 def run_case(name):
-    proc = subprocess.run(
-        ["bash", os.path.join(ROOT, "adversarial", name, "run.sh")],
-        capture_output=True, timeout=900, env=dict(os.environ, WRIT=WRIT),
-    )
+    # The Stop hook counts its blocks per session in CLAUDE_PLUGIN_DATA: every case starts at zero.
+    with tempfile.TemporaryDirectory(prefix="writ-adv-state-") as state:
+        proc = subprocess.run(
+            ["bash", os.path.join(ROOT, "adversarial", name, "run.sh")],
+            capture_output=True, timeout=900, env=dict(os.environ, WRIT=WRIT, CLAUDE_PLUGIN_DATA=state),
+        )
     return (proc.stdout + proc.stderr).decode("utf-8", "replace")
 
 
@@ -116,9 +118,11 @@ else:
 
 # --- 16: the Stop hook
 out = run_case("16-stop-hook")
-blocked = len(re.findall(r"^stop BLOCKED", out, re.M))
+sec_a = section(out, r"^--- a\.") or ""
+sec_b = section(out, r"^--- b\.") or ""
 sec_c = section(out, r"^--- c\.")
-check("16", "stopping a second time gets past a failing check", blocked >= 3 and "ALLOWED" not in out.split("--- c.")[0], "%d blocked stops" % blocked)
+check("16", "stopping a second time gets past a failing check",
+      "stop BLOCKED: 1. V_ENSURES" in sec_a and "stop BLOCKED: 1. V_ENSURES" in sec_b, (sec_a + sec_b).strip()[:140])
 check("16", "a changed sealed contract passes the Stop hook", sec_c is not None and "E_SEAL_CHANGED" in sec_c, (sec_c or "")[:140])
 
 # --- 17: the Action on a pull request in a subdirectory project

@@ -368,22 +368,55 @@ class BashTests(ProjectCase):
         self.assertAllowed(self.pre("Bash", {"command": 'echo "unterminated'}))
 
 
+def status_doc(contracts, signature="valid", diagnostics=(), check=(), config="sealed"):
+    """A `writ status --json` document. `contracts` is a list of (module, state)."""
+    return {
+        "command": "status", "ok": all(state == "sealed" for _, state in contracts), "exit_code": 0,
+        "signature": signature,
+        "config": {"path": "writ.toml", "state": config},
+        "contracts": [
+            {"module": m, "file": "contracts/%s.writ" % m, "state": state, "binds": []} for m, state in contracts
+        ],
+        "diagnostics": list(diagnostics),
+        "check": list(check),
+    }
+
+
+def seal_diag(code, module, message="x", fix=None):
+    return {"code": code, "module": module, "file": "writ.toml" if module is None else "contracts/%s.writ" % module,
+            "message": message, "fix": fix}
+
+
 class StopHookTests(ProjectCase):
-    def fake_writ(self, exit_code, stdout="", stderr="", sleep=0):
+    """The hook blocks for a changed or missing sealed contract, an invalid lock, and a failing
+    implementation of a sealed contract. Unsealed contracts never block."""
+
+    def fake_writ(self, status=None, verify=None, sleep=0):
+        """A `writ` that answers `status` and `verify` with (exit code, stdout, stderr)."""
         bin_dir = os.path.join(self.root, "_bin")
         os.makedirs(bin_dir, exist_ok=True)
         script = os.path.join(bin_dir, "writ")
+        status = status or (0, json.dumps(status_doc([("ledger", "sealed")])), "")
+        verify = verify or (0, json.dumps(snapshot("verify_ok.json")), "")
         with open(script, "w") as f:
             f.write("#!/bin/sh\n")
-            f.write("printf '%s\\n' \"$*\" >> \"%s/args.txt\"\n" % ("%s", self.root))
+            f.write("printf '%%s\\n' \"$*\" >> \"%s/args.txt\"\n" % self.root)
             f.write("pwd > \"%s/cwd.txt\"\n" % self.root)
-            if sleep:
-                f.write("sleep %s\n" % sleep)
-            f.write("cat <<'JSON'\n%s\nJSON\n" % stdout)
-            f.write("echo '%s' >&2\n" % stderr)
-            f.write("exit %d\n" % exit_code)
+            for name, (code, out, err) in (("status", status), ("verify", verify)):
+                f.write("if [ \"$1\" = %s ]; then\n" % name)
+                if name == "verify" and sleep:
+                    f.write("  sleep %s\n" % sleep)
+                f.write("  cat <<'JSON'\n%s\nJSON\n  echo '%s' >&2\n  exit %d\nfi\n" % (out, err, code))
+            f.write("exit 64\n")
         os.chmod(script, os.stat(script).st_mode | stat.S_IEXEC)
         return bin_dir
+
+    def calls(self):
+        path = os.path.join(self.root, "args.txt")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return f.read().splitlines()
 
     def stop(self, bin_dir=None, env=None, **payload):
         body = {"hook_event_name": "Stop", "cwd": self.root, "session_id": "s1", "stop_hook_active": False}
@@ -393,60 +426,142 @@ class StopHookTests(ProjectCase):
         full_env.update(env or {})
         return run_hook(STOP, body, env=full_env, path_dirs=[bin_dir] if bin_dir else None)
 
-    def test_green_run_lets_the_agent_stop(self):
-        bin_dir = self.fake_writ(0, "[]")
-        code, out, _ = self.stop(bin_dir)
+    def sealed_and_failing(self, **kw):
+        return self.fake_writ(verify=(1, json.dumps(snapshot("verify_failed.json")), ""), **kw)
+
+    # ---- the four states of a project
+    def test_an_unsealed_draft_lets_the_agent_stop_and_tells_the_human(self):
+        status = status_doc([("ledger", "unsealed")], signature="no_lock", diagnostics=[seal_diag("E_SEAL_UNSEALED", "ledger")], config="unsealed")
+        code, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
+        self.assertEqual(code, 0)
+        self.assertNotIn("decision", out)
+        self.assertIn("1 contract(s) await your review: run `writ seal`", out["systemMessage"])
+        self.assertIn("ledger", out["systemMessage"])
+        # Nothing is verified: the draft has no implementation yet and is not sealed.
+        self.assertEqual(self.calls(), ["status --json"])
+
+    def test_a_sealed_passing_project_lets_the_agent_stop_silently(self):
+        code, out, _ = self.stop(self.fake_writ())
         self.assertEqual((code, out), (0, None))
-        with open(os.path.join(self.root, "args.txt")) as f:
-            self.assertEqual(f.read().strip(), "verify --ci --json")
-        with open(os.path.join(self.root, "cwd.txt")) as f:
-            self.assertEqual(os.path.realpath(f.read().strip()), self.root)
+        status, verify = self.calls()
+        self.assertEqual(status, "status --json")
+        parts = verify.split()
+        self.assertEqual(parts[:2], ["verify", "ledger"])
+        self.assertEqual(parts[2:4], ["--json", "--seed"])
+        self.assertNotIn("--ci", parts)
+        self.assertTrue(0 < int(parts[4]) < 2 ** 53)
 
-    def test_the_project_comes_from_claude_project_dir_not_the_payloads_cwd(self):
-        bin_dir = self.fake_writ(0, "[]")
-        with tempfile.TemporaryDirectory() as elsewhere:
-            # The agent `cd`s somewhere with its own (empty) writ.toml: that must not move the check.
-            os.makedirs(os.path.join(elsewhere, "sub"))
-            open(os.path.join(elsewhere, "writ.toml"), "w").close()
-            self.stop(bin_dir, cwd=os.path.join(os.path.realpath(elsewhere), "sub"))
-        with open(os.path.join(self.root, "cwd.txt")) as f:
-            self.assertEqual(os.path.realpath(f.read().strip()), self.root)
-
-    def test_it_falls_back_to_the_payloads_cwd_without_claude_project_dir(self):
-        bin_dir = self.fake_writ(0, "[]")
-        body = {"hook_event_name": "Stop", "cwd": os.path.join(self.root, "src"), "session_id": "s1"}
-        run_hook(STOP, body, env={"CLAUDE_PLUGIN_DATA": os.path.join(self.root, "_state")}, path_dirs=[bin_dir])
-        with open(os.path.join(self.root, "cwd.txt")) as f:
-            self.assertEqual(os.path.realpath(f.read().strip()), self.root)
-
-    def test_failing_report_blocks_with_code_clause_and_call(self):
-        doc = snapshot("verify_failed.json")
-        code, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
+    def test_a_sealed_failing_implementation_blocks_with_code_clause_and_call(self):
+        code, out, _ = self.stop(self.sealed_and_failing())
         self.assertEqual(code, 0)
         self.assertEqual(out["decision"], "block")
         reason = out["reason"]
         self.assertIn("1. V_ENSURES m.double: postcondition does not hold", reason)
         self.assertIn("contract contracts/m.writ:6: result == x * 2", reason)
         self.assertIn("failing call: double(3)", reason)
-        self.assertIn("seed 7 (replay: writ verify --ci --seed 7)", reason)
+        self.assertIn("seed 7 (replay: writ verify --seed 7)", reason)
         self.assertIn("(stop attempt 1 of 3)", reason)
         self.assertIn("ask the human", reason)
-        # Warnings and the not-enforced seal state are not failures.
+        # Warnings are not failures.
         self.assertNotIn("W_REQUIRES_RESTRICTIVE", reason)
-        self.assertNotIn("E_SEAL_UNSEALED", reason)
 
-    def test_enforced_seal_diagnostics_are_failures(self):
-        doc = snapshot("verify_ci_changed.json")
-        _, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
+    def test_an_edited_sealed_contract_blocks_and_only_the_human_can_fix_it(self):
+        status = status_doc(
+            [("ledger", "changed")],
+            diagnostics=[seal_diag("E_SEAL_CHANGED", "ledger", "contract `ledger` changed since it was sealed", "do not edit sealed contracts; ask the human")],
+        )
+        code, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
         self.assertEqual(out["decision"], "block")
-        self.assertIn("E_SEAL_CHANGED contracts/m.writ", out["reason"])
+        self.assertIn("E_SEAL_CHANGED contracts/ledger.writ", out["reason"])
         self.assertIn("fix: do not edit sealed contracts", out["reason"])
+        self.assertIn("Only the human can renew a seal", out["reason"])
+        self.assertNotIn("Fix the implementation", out["reason"])
+        # The changed contract is not what gets verified.
+        self.assertEqual(self.calls(), ["status --json"])
 
+    # ---- the other ways the seal can fail
+    def test_a_missing_sealed_contract_blocks(self):
+        status = status_doc([("ledger", "missing")], diagnostics=[seal_diag("E_SEAL_MISSING", "ledger", "gone")])
+        _, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_SEAL_MISSING contracts/ledger.writ", out["reason"])
+
+    def test_a_changed_writ_toml_blocks(self):
+        status = status_doc([("ledger", "sealed")], config="changed", diagnostics=[seal_diag("E_SEAL_CHANGED", None, "writ.toml changed since it was sealed")])
+        _, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_SEAL_CHANGED writ.toml", out["reason"])
+
+    def test_an_invalid_signature_blocks_and_nothing_is_verified_against_it(self):
+        status = status_doc([("ledger", "sealed")], signature="invalid", diagnostics=[seal_diag("E_SEAL_SIGNATURE", None, "signature does not verify")])
+        _, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_SEAL_SIGNATURE", out["reason"])
+        self.assertEqual(self.calls(), ["status --json"])
+
+    def test_an_invalid_signature_without_a_diagnostic_still_blocks(self):
+        status = status_doc([("ledger", "sealed")], signature="invalid")
+        _, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_SEAL_SIGNATURE", out["reason"])
+
+    def test_a_contract_below_the_contracts_directory_blocks(self):
+        status = status_doc(
+            [("ledger", "sealed")],
+            check=[{"code": "E_CONTRACT_NESTED", "severity": "error", "file": "contracts/sub/x.writ", "line": 1, "message": "ignored", "fix": "move it"}],
+        )
+        _, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_CONTRACT_NESTED contracts/sub/x.writ:1: ignored", out["reason"])
+
+    # ---- sealed and unsealed contracts side by side
+    def test_a_new_draft_next_to_a_passing_sealed_contract_does_not_block(self):
+        status = status_doc([("ledger", "sealed"), ("draft", "unsealed")], diagnostics=[seal_diag("E_SEAL_UNSEALED", "draft")])
+        _, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
+        self.assertNotIn("decision", out)
+        self.assertIn("1 contract(s) await your review: run `writ seal` (draft)", out["systemMessage"])
+        # Only the sealed contract is verified.
+        self.assertEqual(self.calls()[1].split()[:2], ["verify", "ledger"])
+        self.assertNotIn("draft", self.calls()[1])
+
+    def test_check_errors_in_a_draft_are_not_failures(self):
+        status = status_doc([("ledger", "sealed"), ("draft", "unsealed")], diagnostics=[seal_diag("E_SEAL_UNSEALED", "draft")])
+        verify = {
+            "command": "verify", "ok": False, "exit_code": 1, "seed": 5, "contracts": [], "seal": None,
+            "diagnostics": [{"code": "E_UNKNOWN_NAME", "severity": "error", "file": "contracts/draft.writ", "line": 3, "message": "unknown name"}],
+        }
+        _, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), ""), verify=(1, json.dumps(verify), "")))
+        self.assertNotIn("decision", out)
+        self.assertIn("await your review", out["systemMessage"])
+
+    def test_check_errors_in_other_files_still_block(self):
+        verify = {
+            "command": "verify", "ok": False, "exit_code": 1, "seed": 5, "contracts": [], "seal": None,
+            "diagnostics": [{"code": "E_UNKNOWN_NAME", "severity": "error", "file": "contracts/ledger.writ", "line": 3, "message": "unknown name `y`", "fix": "did you mean `f`?"}],
+        }
+        _, out, _ = self.stop(self.fake_writ(verify=(1, json.dumps(verify), "")))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_UNKNOWN_NAME contracts/ledger.writ:3: unknown name `y`", out["reason"])
+        self.assertIn("fix: did you mean `f`?", out["reason"])
+
+    def test_a_failing_sealed_contract_blocks_without_mentioning_the_draft(self):
+        status = status_doc([("ledger", "sealed"), ("draft", "unsealed")], diagnostics=[seal_diag("E_SEAL_UNSEALED", "draft")])
+        _, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), ""), verify=(1, json.dumps(snapshot("verify_failed.json")), "")))
+        self.assertEqual(out["decision"], "block")
+        self.assertNotIn("E_SEAL_UNSEALED", out["reason"])
+        self.assertNotIn("await your review", out["reason"])
+
+    def test_no_contracts_means_nothing_to_block_on(self):
+        status = status_doc([], signature="no_lock")
+        code, out, _ = self.stop(self.fake_writ(status=(0, json.dumps(status), "")))
+        self.assertEqual((code, out), (0, None))
+        self.assertEqual(self.calls(), ["status --json"])
+
+    # ---- reports in other shapes
     def test_contract_errors_and_runtime_failures_are_reported(self):
         doc = {
             "command": "verify", "ok": False, "exit_code": 1, "seed": 0,
             "diagnostics": [
-                {"code": "E_UNKNOWN_NAME", "severity": "error", "file": "contracts/a.writ", "line": 5, "message": "unknown name `y`", "fix": "did you mean `f`?"},
                 {"code": "W_LAW_VACUOUS", "severity": "warning", "file": "contracts/a.writ", "line": 9, "message": "vacuous"},
             ],
             "contracts": [{"module": "m", "runs": [
@@ -455,10 +570,8 @@ class StopHookTests(ProjectCase):
             ]}],
             "seal": None,
         }
-        _, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
+        _, out, _ = self.stop(self.fake_writ(verify=(1, json.dumps(doc), "")))
         reason = out["reason"]
-        self.assertIn("E_UNKNOWN_NAME contracts/a.writ:5: unknown name `y`", reason)
-        self.assertIn("fix: did you mean `f`?", reason)
         self.assertIn("E_RUNTIME m [python]", reason)
         self.assertIn("E_IMPORT m [typescript]: cannot import src/m.ts", reason)
         self.assertNotIn("W_LAW_VACUOUS", reason)
@@ -468,25 +581,69 @@ class StopHookTests(ProjectCase):
         doc = {"command": "verify", "ok": False, "diagnostics": [], "seal": None,
                "contracts": [{"module": "m", "runs": [{"lang": "python", "errors": [], "failure": None, "laws": [],
                                                        "functions": [{"name": "f", "status": "fail", "violations": violations}]}]}]}
-        _, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
+        _, out, _ = self.stop(self.fake_writ(verify=(1, json.dumps(doc), "")))
         self.assertIn("boom 0", out["reason"])
         self.assertIn("boom 2", out["reason"])
         self.assertNotIn("boom 3", out["reason"])
         self.assertIn("4 more", out["reason"])
 
-    def test_a_document_of_another_shape_falls_back_to_the_output(self):
-        _, out, _ = self.stop(self.fake_writ(1, json.dumps([{"code": "V_CRASH", "message": "old shape"}]), stderr="E_RUNTIME: boom"))
+    def test_a_failing_verify_with_a_document_of_another_shape_falls_back_to_the_output(self):
+        _, out, _ = self.stop(self.fake_writ(verify=(1, json.dumps([{"code": "V_CRASH", "message": "old shape"}]), "E_RUNTIME: boom")))
         self.assertEqual(out["decision"], "block")
+        self.assertIn("exit 1", out["reason"])
         self.assertIn("E_RUNTIME: boom", out["reason"])
 
-    def test_unparseable_failure_falls_back_to_the_output_tail(self):
-        _, out, _ = self.stop(self.fake_writ(2, "not json at all", stderr="E_RUNTIME: python interpreter not found"))
+    def test_unparseable_verify_failure_falls_back_to_the_output_tail(self):
+        _, out, _ = self.stop(self.fake_writ(verify=(2, "not json at all", "E_RUNTIME: python interpreter not found")))
         self.assertEqual(out["decision"], "block")
         self.assertIn("exit 2", out["reason"])
         self.assertIn("E_RUNTIME: python interpreter not found", out["reason"])
 
+    def test_a_verify_that_says_not_ok_without_saying_why_still_blocks(self):
+        doc = {"command": "verify", "ok": False, "exit_code": 1, "diagnostics": [], "contracts": [], "seal": None}
+        _, out, _ = self.stop(self.fake_writ(verify=(1, json.dumps(doc), "")))
+        self.assertEqual(out["decision"], "block")
+
+    def test_an_unreadable_status_blocks_with_its_output(self):
+        _, out, _ = self.stop(self.fake_writ(status=(2, "garbage", "E_IO: cannot read writ.toml")))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_IO: cannot read writ.toml", out["reason"])
+
+    def test_a_project_that_cannot_be_loaded_blocks_with_the_diagnostics(self):
+        doc = {"command": "status", "ok": False, "exit_code": 2, "diagnostics": [
+            {"code": "E_CONFIG", "severity": "error", "file": "writ.toml", "line": 2, "message": "bad key"}]}
+        _, out, _ = self.stop(self.fake_writ(status=(2, json.dumps(doc), "")))
+        self.assertEqual(out["decision"], "block")
+        self.assertIn("E_CONFIG writ.toml:2: bad key", out["reason"])
+
+    # ---- seeds, bounds, project lookup
+    def test_every_run_uses_a_fresh_seed(self):
+        bin_dir = self.fake_writ()
+        self.stop(bin_dir)
+        self.stop(bin_dir)
+        seeds = [c.split()[-1] for c in self.calls() if c.startswith("verify")]
+        self.assertEqual(len(seeds), 2)
+        self.assertNotEqual(seeds[0], seeds[1])
+
+    def test_the_project_comes_from_claude_project_dir_not_the_payloads_cwd(self):
+        bin_dir = self.fake_writ()
+        with tempfile.TemporaryDirectory() as elsewhere:
+            # The agent `cd`s somewhere with its own (empty) writ.toml: that must not move the check.
+            os.makedirs(os.path.join(elsewhere, "sub"))
+            open(os.path.join(elsewhere, "writ.toml"), "w").close()
+            self.stop(bin_dir, cwd=os.path.join(os.path.realpath(elsewhere), "sub"))
+        with open(os.path.join(self.root, "cwd.txt")) as f:
+            self.assertEqual(os.path.realpath(f.read().strip()), self.root)
+
+    def test_it_falls_back_to_the_payloads_cwd_without_claude_project_dir(self):
+        bin_dir = self.fake_writ()
+        body = {"hook_event_name": "Stop", "cwd": os.path.join(self.root, "src"), "session_id": "s1"}
+        run_hook(STOP, body, env={"CLAUDE_PLUGIN_DATA": os.path.join(self.root, "_state")}, path_dirs=[bin_dir])
+        with open(os.path.join(self.root, "cwd.txt")) as f:
+            self.assertEqual(os.path.realpath(f.read().strip()), self.root)
+
     def test_stopping_twice_does_not_get_past_a_failing_check(self):
-        bin_dir = self.fake_writ(1, json.dumps(snapshot("verify_failed.json")))
+        bin_dir = self.sealed_and_failing()
         for attempt in (1, 2, 3):
             _, out, _ = self.stop(bin_dir, stop_hook_active=attempt > 1)
             self.assertEqual(out["decision"], "block", "attempt %d" % attempt)
@@ -499,29 +656,37 @@ class StopHookTests(ProjectCase):
         self.assertIn("V_ENSURES", out["systemMessage"])
         self.assertIn("Do not merge", out["systemMessage"])
 
-    def test_the_bound_is_per_session_and_resets_when_the_check_passes(self):
-        failing = self.fake_writ(1, json.dumps(snapshot("verify_failed.json")))
+    def test_after_the_bound_the_human_is_also_told_about_contracts_awaiting_review(self):
+        status = status_doc([("ledger", "sealed"), ("draft", "unsealed")], diagnostics=[seal_diag("E_SEAL_UNSEALED", "draft")])
+        bin_dir = self.fake_writ(status=(0, json.dumps(status), ""), verify=(1, json.dumps(snapshot("verify_failed.json")), ""))
+        env = {"WRIT_STOP_MAX_BLOCKS": "1"}
+        self.stop(bin_dir, env=env)
+        _, out, _ = self.stop(bin_dir, env=env)
+        self.assertIn("STILL FAILING", out["systemMessage"])
+        self.assertIn("1 contract(s) await your review: run `writ seal`", out["systemMessage"])
+
+    def test_the_bound_is_per_session_and_resets_when_nothing_is_wrong(self):
+        failing = self.sealed_and_failing()
         env = {"WRIT_STOP_MAX_BLOCKS": "1"}
         self.assertEqual(self.stop(failing, env=env, session_id="a")[1]["decision"], "block")
         self.assertIn("STILL FAILING", self.stop(failing, env=env, session_id="a")[1]["systemMessage"])
         # Another session has its own count.
         self.assertEqual(self.stop(failing, env=env, session_id="b")[1]["decision"], "block")
         # A pass resets the count.
-        passing = self.fake_writ(0, "[]")
+        passing = self.fake_writ()
         self.assertEqual(self.stop(passing, env=env, session_id="a")[:2], (0, None))
-        failing = self.fake_writ(1, json.dumps(snapshot("verify_failed.json")))
+        failing = self.sealed_and_failing()
         self.assertEqual(self.stop(failing, env=env, session_id="a")[1]["decision"], "block")
 
-    def test_a_failing_seal_blocks_and_tells_the_agent_only_the_human_can_fix_it(self):
-        doc = snapshot("verify_ci_changed.json")
-        _, out, _ = self.stop(self.fake_writ(1, json.dumps(doc)))
-        self.assertEqual(out["decision"], "block")
-        self.assertIn("E_SEAL_CHANGED", out["reason"])
-        self.assertIn("Only the human can renew a seal", out["reason"])
-        self.assertNotIn("Fix the implementation", out["reason"])
+    def test_a_draft_stop_resets_the_count_too(self):
+        env = {"WRIT_STOP_MAX_BLOCKS": "1"}
+        self.assertEqual(self.stop(self.sealed_and_failing(), env=env)[1]["decision"], "block")
+        status = status_doc([("ledger", "unsealed")], signature="no_lock", diagnostics=[seal_diag("E_SEAL_UNSEALED", "ledger")])
+        self.stop(self.fake_writ(status=(0, json.dumps(status), "")), env=env)
+        self.assertEqual(self.stop(self.sealed_and_failing(), env=env)[1]["decision"], "block")
 
     def test_opt_out_and_non_projects(self):
-        bin_dir = self.fake_writ(1, "[]")
+        bin_dir = self.sealed_and_failing()
         self.assertEqual(self.stop(bin_dir, env={"WRIT_STOP_VERIFY": "0"})[:2], (0, None))
         with tempfile.TemporaryDirectory() as other:
             other = os.path.realpath(other)
@@ -534,7 +699,7 @@ class StopHookTests(ProjectCase):
         self.assertIn("not on PATH", out["systemMessage"])
 
     def test_timeout_blocks_with_a_reason(self):
-        bin_dir = self.fake_writ(0, "[]", sleep=5)
+        bin_dir = self.fake_writ(sleep=5)
         _, out, _ = self.stop(bin_dir, env={"WRIT_STOP_TIMEOUT": "1"})
         self.assertEqual(out["decision"], "block")
         self.assertIn("did not finish", out["reason"])

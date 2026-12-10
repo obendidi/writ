@@ -11,11 +11,15 @@ A Claude Code plugin that makes the agent work inside the contract boundary:
   `.writ/**`, `.venv/**`, and the installed copy of these hooks. Denies Bash commands that run `writ seal` or `ssh-keygen -Y sign`, or that obviously write
   to those paths: redirects, `tee`, `sed -i`, `mv`/`cp`/`rm`/`ln`/`dd`, `git checkout|restore|rm` of them,
   and inline or just-written scripts that name them next to a write.
-- **Stop hook** (`hooks/stop_verify.py`): runs `writ verify --ci --json`, the same checks CI runs
-  (fresh seed, sandbox, case floor, clean seal), and blocks the agent from finishing while it fails,
-  with the failing codes and calls as the reason. It blocks up to three times per session (a count
-  that survives `stop_hook_active` and resets on a pass), then lets the agent finish and prints
-  "writ verify --ci is STILL FAILING" for the human. It finds the project from `CLAUDE_PROJECT_DIR`.
+- **Stop hook** (`hooks/stop_verify.py`): blocks the agent from finishing while a sealed contract
+  changed or disappeared, `writ.toml` changed after the seal, the `writ.lock` signature does not
+  verify (`writ status`), or a sealed contract's implementation fails `writ verify` (fresh seed,
+  `[verify] cases` from writ.toml, the sandbox when the platform has one). The reason lists the failing
+  codes and calls. Unsealed contracts never block: a draft waits for the human, so the hook lets the
+  agent stop and tells the human "N contract(s) await your review: run `writ seal`". It blocks up to
+  three times per session (a count that survives `stop_hook_active` and resets when nothing is wrong),
+  then lets the agent finish and prints "STILL FAILING" for the human. It finds the project from
+  `CLAUDE_PROJECT_DIR`.
 - **MCP server** (`.mcp.json`): registers `writ mcp`.
 
 ## Install

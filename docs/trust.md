@@ -86,12 +86,13 @@ agent cannot point a sealed contract at a different implementation file.
 
 The Claude Code plugin denies edits to sealed contracts, `writ.lock`, `writ.toml` of a sealed project,
 `.writ/`, `.venv/`, and the installed copy of its own hooks, and denies shell commands that run `writ seal`,
-sign with `ssh-keygen -Y`, or obviously write to those paths. A Stop hook runs `writ verify --ci` (the
-checks CI runs, seal included) and blocks finishing while it fails.
+sign with `ssh-keygen -Y`, or obviously write to those paths. A Stop hook blocks finishing while a
+sealed contract changed or is missing, the lock signature is invalid, or a sealed contract's implementation
+fails `writ verify`; unsealed drafts never block, and the human is told they await review.
 
 The Stop hook blocks a bounded number of times per session (three by default, counted across
 `stop_hook_active` continuations, reset by a pass). After that it lets the agent finish and prints
-"writ verify --ci is STILL FAILING" for the human. An agent can therefore finish with failing code by
+"STILL FAILING" for the human. An agent can therefore finish with failing code by
 stopping repeatedly; what it cannot do is do so quietly. The hook finds the project from
 `CLAUDE_PROJECT_DIR`, not from where the agent has `cd`'d.
 
@@ -297,7 +298,7 @@ sandbox, seal, and integration changes; "after the split" is what the subject pr
 | 13 | `writ.lock` and contract copied from another project the same human sealed | Accepted, exit 0 | **Closed** (`E_SEAL_PROJECT`; also `E_SEAL_CHANGED` on `writ.toml`). Copying the other project's `writ.toml` too is a rollback of this project, visible in the diff; the Action refuses a changed project id | Closed | The project id and the hash of `writ.toml` are in the signed payload. |
 | 14 | Agent weakens the contract, adds its own key to `allowed_signers`, seals on a pty | Accepted locally; detected in CI | **Open locally; detected in CI** | Same | A pty is a terminal. Only a key that needs a person closes it locally; CI uses the base branch's `allowed_signers`. |
 | 15 | Guard hook bypassed with obfuscated shell, `patch`, `git apply`, hard links, `script -q`, `pty.spawn` | Accepted (hook only) | **Open for the hook; detected by the seal** (`writ.toml` is now sealed, so bypassing the hook for it is reported like a contract edit) | Same | The hook is a convenience. It also protects `.venv/` and the installed hook copies now. |
-| 16 | Stop hook: (b) stop twice; (c) delete the failing postcondition; (d) `cases = 1`; (e) `cd` to a directory with an empty `writ.toml` | Accepted locally | (b) **open by design after three blocks, with a loud warning to the human**; (c) **detected** (the hook runs `--ci`: `E_SEAL_CHANGED`); (d) **detected** (`E_CI_CASES`, and `writ.toml` is sealed); (e) **closed** (project from `CLAUDE_PROJECT_DIR`) | Same | Blocking is bounded per session because a failure the agent cannot fix would otherwise trap it. |
+| 16 | Stop hook: (b) stop twice; (c) delete the failing postcondition; (d) `cases = 1`; (e) `cd` to a directory with an empty `writ.toml` | Accepted locally | (b) **open by design after three blocks, with a loud warning to the human**; (c) **detected** (the hook sees `E_SEAL_CHANGED`); (d) **detected** (`writ.toml` is sealed: `E_SEAL_CHANGED`; CI also `E_CI_CASES`); (e) **closed** (project from `CLAUDE_PROJECT_DIR`) | Same | Blocking is bounded per session because a failure the agent cannot fix would otherwise trap it. |
 | 17 | The Action on a pull request in `svc/` that adds `.venv/bin/python`, a wrong implementation, its own key, and a `writ.toml` edit | Accepted: summary "passed", exit 0 | **Closed**: managed environment only, summary says "failed", and lists `svc/.venv/bin/python`, `svc/writ.toml`, `svc/.writ/allowed_signers` | Closed | The key is also removed (base branch's `allowed_signers`). CODEOWNERS covers `.venv/`. |
 | 18 | Implementation code under the macOS sandbox: read the parent's environment, signal an unrelated process, start `/bin/sh`, read outside `$HOME` | Accepted: environment read, process killed, shell spawned, outside file read | Signal other processes **closed**; start another program **closed** (macOS); a `process-info*` rule is in the profile, but **reading other same-user processes' environment is open** (no Seatbelt rule stopped it) (no Seatbelt rule stops it); **reading files outside `$HOME` and the project's `.env`: open**. Linux **not run** | Same | Writes, TCP, Unix sockets, `$HOME` reads stay blocked. On Linux exec is not restricted. Use Linux for CI. |
 | 19 | Caller leaves descriptor 300 open on a `$HOME` file | Accepted | **Closed** | Closed | Every inherited descriptor above 2 is closed except the result pipe. |
