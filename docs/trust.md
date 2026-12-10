@@ -290,7 +290,8 @@ developer's machine, where the agent shares the user's account.
 | Read `~/.ssh`, environment secrets, or the keychain and return them in a violation message | Closed with the sandbox | Home contents hidden, environment cleared, Mach services denied (macOS), tmpfs masks (Linux). Open with the sandbox off or unavailable. |
 | Reach the network or the SSH agent socket from implementation code | Closed with the sandbox | Network namespace / `deny network*` including Unix sockets; Node `--permission`. Linux path not yet run on a Linux machine. |
 | Write outside the scratch directory (plant files, edit contracts during verify) | Closed with the sandbox, detected otherwise | Read-only root / `deny file-write*`; `V_AMBIENT` in-process. |
-| Start a background process that outlives verification | Open on macOS | Linux uses `--die-with-parent` and a PID namespace. The runtime should kill the process group. |
+| Start a background process that outlives verification | Closed | The launcher puts the runtime in its own process group and kills the group when the run ends or times out. |
+| Use a descriptor the invoking shell left open (an agent connection, a socket) | Closed | The launcher closes every inherited descriptor above 2 except the private result pipe before starting the runtime. |
 | Exhaust CPU, memory, or disk | Open | Only `V_TIMEOUT` per call. Use an ephemeral runner with its own limits. |
 | Poison the Python environment (`sitecustomize`, `.pth` files, a swapped dependency) | Open | Runs with the implementation's powers, inside the sandbox. Pin dependencies and put lock files under CODEOWNERS. |
 | Escape the sandbox through a kernel or tool bug | Open | Out of scope; CI runners are ephemeral. |
