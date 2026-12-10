@@ -19,24 +19,33 @@ class E(Exception):
 
 def _gap_shape(g: dict):
     assert set(g) == {"id", "fn", "call", "question", "options", "examples"}
-    a, b = g["options"]
-    assert a["label"] == "A" and a["source"] == "current implementation"
-    assert b["label"] == "B" and b["source"].startswith("mutant: ")
-    assert a["outcome"] != b["outcome"]
+    options = g["options"]
+    assert len(options) >= 2
+    assert options[0]["label"] == "A" and options[0]["source"].startswith("current implementation")
+    for letter, o in zip("ABCDEFGH", options):
+        assert o["label"] == letter
+        assert g["examples"][letter].startswith(g["call"] + " ")
+    for o in options[1:]:
+        assert o["source"].startswith("mutant: ")
+    assert len({o["outcome"] for o in options}) == len(options)
 
 
 def _recheck(report_internal, ir, root):
-    """Re-run every witness from scratch: both behaviors must satisfy the full contract."""
+    """Re-run every witness from scratch: each behavior shown as an option must satisfy the full contract
+    and produce that option's outcome."""
     prep = api.Prepared(ir, root, None)
     session = Session(prep.contract, module=prep.module, impl_display=prep.display, impl_path=prep.path)
     for item in report_internal.get("witnesses", []):
-        w = item["witness"]
-        for impl, outcome in ((session.impl_for(w.spec.name), w.original), (item["mutant_impl"], w.mutant)):
-            recorded = {}
-            for port in outcome.ports.values():
-                recorded.update(port.recorded_returns())
-            o = session.runner.run(w.spec, impl, w.args, w.port_states, ReplayResponder(recorded, ZeroResponder()))
-            assert session.check(Case(w.spec, w.args, w.port_states, o)) == [], item["gap"]
+        w, gap = item["witness"], item["gap"]
+        shown = {o["outcome"] for o in gap["options"]}
+        for label, _outcome, valid in w.outcomes:
+            if not valid:
+                continue
+            o = session.runner.run(
+                w.spec, item["impls"][label], w.args, w.port_states, ReplayResponder(w.recorded, ZeroResponder())
+            )
+            assert session.check(Case(w.spec, w.args, w.port_states, o)) == [], (label, gap)
+            assert o.describe() in shown, (label, o.describe(), gap)
 
 
 def test_slug_gap_asks_about_non_ascii_letters():
@@ -53,8 +62,8 @@ def test_slug_gap_asks_about_non_ascii_letters():
     assert non_ascii, gaps
     g = non_ascii[0]
     assert g["question"] == "Your contract allows two different results for this input. Which is right?"
-    assert g["examples"]["A"].startswith(g["call"] + " == ")
-    assert g["examples"]["B"].startswith(g["call"] + " == ")
+    assert g["call"] == 'slugify("Café")'
+    assert g["examples"] == {"A": 'slugify("Café") == "cafe"', "B": 'slugify("Café") == "caf"'}
     _recheck(internal, ir, root)
 
 
@@ -138,3 +147,77 @@ def test_mutation_operators():
     assert (7, ".strip(...) removed") in descs
     for m in enumerate_mutants(src):
         compile(apply(src, m), "<m>", "exec")
+
+
+TRUNCATING = ERR + '''
+def scale(cents, rate):
+    product = cents * rate
+    if product >= 0:
+        return product // 10000
+    return -((-product) // 10000)
+'''
+
+
+def test_rounding_question_sits_on_an_exact_half(project):
+    p = project(
+        """
+        fn scale(cents: int, rate: int where 1 <= it <= 20000) -> int:
+            ensures:
+                abs(result * 10000 - cents * rate) < 10000
+            examples:
+                scale(50, 20000) == 100
+                scale(1, 1) == 0
+        """,
+        TRUNCATING,
+    )
+    internal: dict = {}
+    report = api.gaps(p.ir(), str(p.root), cases=100, _internal=internal)
+    gaps = report["gaps"]
+    assert gaps, report
+    first = gaps[0]
+    _gap_shape(first)
+    w = internal["witnesses"][0]["witness"]
+    assert (w.args["cents"] * w.args["rate"]) % 10000 == 5000, first["call"]
+    assert "it does not say how `product // 10000` rounds" in first["question"]
+    sources = " ".join(o["source"] for o in first["options"])
+    assert "round half away from zero" in sources and "truncate toward zero" in sources
+    _recheck(internal, p.ir(), str(p.root))
+
+
+def test_range_question_sits_on_the_end(project):
+    p = project(
+        """
+        fn active(start: int, end: int, now: int) -> bool:
+            requires:
+                start <= end
+            ensures:
+                result implies start <= now and now <= end
+        """,
+        "def active(start, end, now):\n    return start <= now <= end\n",
+    )
+    internal: dict = {}
+    report = api.gaps(p.ir(), str(p.root), cases=100, _internal=internal)
+    ranged = [i for i in internal.get("witnesses", []) if "includes its ends" in i["gap"]["question"]]
+    assert ranged, report["gaps"]
+    w = ranged[0]["witness"]
+    assert w.args["now"] in (w.args["start"], w.args["end"]), ranged[0]["gap"]["call"]
+    _recheck(internal, p.ir(), str(p.root))
+
+
+def test_port_call_only_differences_are_unrecordable(project):
+    p = project(
+        """
+        port Log:
+            fn line(s: str)
+        fn double(x: int, log: Log) -> int:
+            effects: log
+            ensures:
+                result == x * 2
+        """,
+        "def double(x, log):\n    log.line('doubling')\n    return x * 2\n",
+    )
+    report = api.gaps(p.ir(), str(p.root), cases=60)
+    assert report["gaps"] == []
+    (entry,) = [u for u in report["unrecordable"] if "line(...) removed" in u["site"]][:1]
+    assert entry["fn"] == "double" and entry["call"].startswith("double(")
+    assert "port calls" in entry["reason"]

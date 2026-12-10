@@ -153,10 +153,12 @@ def gaps(
     if prep.problem is not None:
         report["errors"].append({"code": prep.problem.code, "message": prep.problem.message, "detail": prep.problem.detail})
         report["gaps"] = []
+        report["unrecordable"] = []
         return report
-    result, errors = run_gaps(
+    result, errors, unrecordable = run_gaps(
         prep, seed=seed, cases=cases, timeout_ms=timeout_ms, only=only, max_per_fn=max_per_fn, internal=_internal
     )
     report["gaps"] = result
+    report["unrecordable"] = unrecordable
     report["errors"] = errors
     return report

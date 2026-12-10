@@ -75,12 +75,40 @@ result type; the zero value; each `==` example's constant; none. The non-raising
 inputs from a lookup table and raise exactly where a `raises ... when` condition requires it, so a
 contract is reported weak when its `ensures`, not just its examples, fails to pin the result down.
 
-`gaps` mutates the bound module with `ast` (comparison and arithmetic swaps, integer constants ±1,
-`and`/`or`, negated conditions, removed call statements, a call replaced by its argument or receiver,
-return value replaced by `None`). Mutants on lines the function never executes are skipped; the rest are
-killed by examples, a small fuzz budget, and laws. For each survivor Hypothesis searches for a witness
-where original and mutant differ (result, raised variant, or port calls) and both satisfy the full
-contract, then minimizes it. One question per mutated line, at most `--max-per-fn` per function.
+`gaps` mutates the bound module with `ast` and asks about the behavior the contract leaves open
+(`gaps.py`, `mutate.py`, `conventions.py`).
+
+- **Sites.** Single-token edits (comparison and arithmetic swaps, integer constants ±1, `and`/`or`,
+  negated conditions, removed call statements, a call replaced by its argument or receiver, return value
+  replaced by `None`) are one-alternative sites. Convention sites hold the alternatives a careful engineer
+  would ask about: rounding (`a // b`, `int()`, `round()`, `math.floor/ceil/trunc`, `decimal.ROUND_*`
+  under floor, ceiling, truncation, half up, half away from zero, half to even, computed exactly),
+  inclusive or exclusive range ends, sorted / input / reverse order, string parameters stripped or
+  lowercased on entry, and sequencing (adjacent statements swapped, two loops over the same items merged
+  into one pass, a check-and-apply loop split into a checking pass first).
+- **Kill.** Alternatives on lines the function never executes are skipped; the rest are killed by
+  examples, a small fuzz budget, and laws. The fuzz also runs the current implementation, so a site
+  whose survivors never differed from it gets only a short witness search.
+- **One decision per question.** A question focuses on one pair of behaviors nothing has told apart (the
+  current implementation against the most plausible alternative first; for rounding: half up, half away
+  from zero, half to even, then the directed modes). Hypothesis searches for an input where the two
+  differ while both satisfy the full contract, steered by a probe (a copy of the code that counts
+  fractional and exact-half quotients or operands equal to a range end) and shrunk onto the pair's
+  decision boundary, e.g. an exact `x.5`. Then the witness is made readable: collection elements
+  deleted, integers replaced by natural values (0, 1, 2, 5, 10, ..., the code's constants and their
+  halves), strings renamed to `"a"`, `"b"`, ... or to readable or accented words when the content
+  matters (`slugify("Café")`). Each change is re-run and kept only while the two still differ.
+- **Options.** Every surviving alternative runs on the witness; the question has one option per
+  recordable outcome (A is the current implementation's, naming the alternatives that agree with it), so
+  one answer can rule out several conventions. Convention sites come first, then token sites by line
+  (one question per line); a convention site may get a follow-up for a pair the first question left
+  together. At most `--max-per-fn` questions per function.
+- **Unrecordable.** Differences that show only in port calls cannot be written as an example, so they
+  are not asked; the report lists them under `unrecordable` (`fn`, readable `call`, `site`, `reason`).
+
+`verify` counterexamples get the same readability passes after Hypothesis shrinks them (collection
+elements, then strings), each re-run and kept only when the same check still fails the same way. Maps are
+rendered with sorted keys.
 
 ## Development
 

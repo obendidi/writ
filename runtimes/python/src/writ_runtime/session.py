@@ -299,7 +299,7 @@ class Session:
             self._whens[spec.name] = out
         return out
 
-    def draw_inputs(self, spec, data):
+    def draw_inputs(self, spec, data, favor_ok: bool = False):
         """Draw arguments and initial port state.
 
         For functions with argument-only `raises ... when` conditions, generation is stratified over the
@@ -310,7 +310,7 @@ class Session:
         whens = self.pre_call_whens(spec)
         if not whens:
             return self._draw_once(spec, data)
-        target = data.draw(self._target_strategy(len(whens)))
+        target = data.draw(self._target_strategy(len(whens), favor_ok))
         if target == 0:
             return self._draw_once(spec, data)
         best = None
@@ -336,10 +336,22 @@ class Session:
         self.builder.restore_pools(pools)
         return args, port_states
 
-    def _target_strategy(self, n: int):
-        strat = self._targets.get(n)
+    def _target_strategy(self, n: int, favor_ok: bool = False):
+        """Which region a case targets: 0 draws freely, 1 means no `when` holds, 2.. one `when` each.
+        `favor_ok` (used by `gaps`, whose differences mostly live where no error is required) targets
+        "no `when` holds" in half of the cases."""
+        strat = self._targets.get((n, favor_ok))
         if strat is None:
-            strat = self._targets[n] = st.integers(0, n + 1)
+            base = st.integers(0, n + 1)
+            if favor_ok:
+                coin = st.integers(0, 1)
+
+                @st.composite
+                def biased(d):
+                    return 1 if d(coin) else d(base)
+
+                base = biased()
+            strat = self._targets[(n, favor_ok)] = base
         return strat
 
     def _holding(self, spec, whens, args, port_states) -> list:

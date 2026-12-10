@@ -41,10 +41,11 @@ class Unsatisfied(Exception):
     pass
 
 
-def run(body, cases: int, seed: int, shrink: bool, max_shrinks: int | None = None):
+def run(body, cases: int, seed: int, shrink: bool, targeting: bool = False):
     """Run `body(data)` up to `cases` valid times. Returns the payload of the minimal `Found`, or `None`.
-    Raises `Unsatisfied` when no generated input was accepted."""
-    phases = [Phase.generate] + ([Phase.shrink] if shrink else [])
+    Raises `Unsatisfied` when no generated input was accepted. With `targeting`, scores the body reports
+    through `hypothesis.target` steer generation."""
+    phases = [Phase.generate] + ([Phase.target] if targeting else []) + ([Phase.shrink] if shrink else [])
 
     @settings(
         max_examples=max(1, cases),
