@@ -27,13 +27,16 @@ pub mod util;
 pub use diff::unified_diff;
 pub use error::{Code, SealDiagnostic, SealError};
 pub use lock::{
-    ContractEntry, LOCK_FILE, LOCK_FORMAT, Lock, NAMESPACE, is_valid_module, load_lock, write_lock,
+    CONFIG_FILE, ContractEntry, FileEntry, LOCK_FILE, LOCK_FORMAT, Lock, NAMESPACE,
+    is_valid_module, load_lock, validate_project_id, write_lock,
 };
 pub use seal::{
-    ContractFile, ContractState, ContractStatus, PlanStatus, PlannedContract, RemovedContract,
-    SEALED_DIR, SealOptions, SealPlan, SealReport, SignatureState, check_drift, discover_contracts,
-    find_invisible_chars, plan_seal, read_sealed_copy, seal, sealed_copy_path,
-    verify_lock_signature, verify_seal,
+    ConfigStatus, ContractFile, ContractState, ContractStatus, PlanStatus, PlannedConfig,
+    PlannedContract, RemovedContract, SEALED_DIR, SealOptions, SealPlan, SealReport,
+    SignatureState, add_project_id, check_config, check_drift, discover_contracts,
+    find_invisible_chars, new_project_id, plan_seal, read_project_id, read_sealed_config,
+    read_sealed_copy, seal, sealed_config_path, sealed_copy_path, verify_lock_signature,
+    verify_seal,
 };
 pub use ssh::{
     SigningKey, allowed_signers_line, public_key, resolve_principal, resolve_signing_key,

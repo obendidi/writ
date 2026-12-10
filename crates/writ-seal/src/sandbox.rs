@@ -104,6 +104,10 @@ pub struct SandboxPolicy {
     /// Directory hidden from the process (contents unreadable) except for `read_dirs`. Normally
     /// the user's home, where keys and tokens live.
     pub home_dir: Option<PathBuf>,
+    /// Files and directories the process may execute besides the command it is started with: the
+    /// interpreter's own prefix, so it can start its subject process. Everything else (`/bin/sh`,
+    /// `curl`, `ps`) is denied where the OS sandbox can say so (macOS).
+    pub exec_allow: Vec<PathBuf>,
 }
 
 impl SandboxPolicy {
@@ -113,7 +117,13 @@ impl SandboxPolicy {
             scratch_dir,
             read_dirs,
             home_dir: std::env::var_os("HOME").map(PathBuf::from),
+            exec_allow: Vec::new(),
         }
+    }
+
+    pub fn with_exec_allow(mut self, paths: Vec<PathBuf>) -> Self {
+        self.exec_allow = paths;
+        self
     }
 
     /// Resolve symlinks in every path that exists. Seatbelt matches resolved paths, and Node's
@@ -126,6 +136,7 @@ impl SandboxPolicy {
         self.scratch_dir = canon(&self.scratch_dir);
         self.read_dirs = self.read_dirs.iter().map(|p| canon(p)).collect();
         self.home_dir = self.home_dir.as_deref().map(canon);
+        self.exec_allow = self.exec_allow.iter().map(|p| canon(p)).collect();
         self
     }
 
@@ -133,6 +144,7 @@ impl SandboxPolicy {
     pub fn validate(&self) -> Result<(), SandboxError> {
         let all = std::iter::once(&self.scratch_dir)
             .chain(self.read_dirs.iter())
+            .chain(self.exec_allow.iter())
             .chain(self.home_dir.iter());
         for path in all {
             if !path.is_absolute() {
@@ -226,6 +238,15 @@ fn sbpl_string(path: &Path) -> String {
 
 /// The Seatbelt profile for `policy`. Later rules win, so the order is deliberate: deny
 /// broadly, then allow the scratch dir for writes and `read_dirs` for reads.
+///
+/// Besides files and sockets the profile limits what the process can do to other processes:
+/// it may start only the programs in `exec_allow` (the interpreter and its own prefix), signal
+/// only itself and its own process group, and read process information only about itself. It may
+/// fork, because the runtimes start one subject process; Seatbelt cannot count forks.
+///
+/// What no Seatbelt rule stops (checked with `process-info*`, `sysctl-read`, and
+/// `mach-priv-task-port` denials): reading another process's arguments and environment of the
+/// same user with `sysctl(KERN_PROCARGS2)`.
 pub fn macos_profile(policy: &SandboxPolicy) -> String {
     let scratch = sbpl_string(&policy.scratch_dir);
     let mut p = String::new();
@@ -235,6 +256,17 @@ pub fn macos_profile(policy: &SandboxPolicy) -> String {
     p.push_str("(deny network*)\n");
     // No Mach services: no keychain daemon, no pasteboard.
     p.push_str("(deny mach-lookup)\n");
+    p.push_str("(deny process-exec*)\n");
+    for path in &policy.exec_allow {
+        let kind = if path.is_dir() { "subpath" } else { "literal" };
+        p.push_str(&format!(
+            "(allow process-exec* ({kind} {}))\n",
+            sbpl_string(path)
+        ));
+    }
+    p.push_str("(deny signal)\n");
+    p.push_str("(allow signal (target self) (target pgrp))\n");
+    p.push_str("(deny process-info* (target others))\n");
     p.push_str("(deny file-write*)\n");
     p.push_str(&format!(
         "(allow file-write* (subpath {scratch}) (literal \"/dev/null\") (literal \"/dev/dtracehelper\"))\n"
@@ -264,12 +296,23 @@ pub fn macos_launch(
     extra_env: &[(String, String)],
 ) -> Result<Launch, SandboxError> {
     check_inner(policy, inner)?;
-    let mut args: Vec<OsString> = vec!["-p".into(), macos_profile(policy).into(), "--".into()];
+    // The command itself, and the file it resolves to, must be executable or nothing starts.
+    let mut policy = policy.clone();
+    let program = PathBuf::from(&inner[0]);
+    for candidate in [
+        program.clone(),
+        std::fs::canonicalize(&program).unwrap_or(program),
+    ] {
+        if candidate.is_absolute() && !policy.exec_allow.contains(&candidate) {
+            policy.exec_allow.push(candidate);
+        }
+    }
+    let mut args: Vec<OsString> = vec!["-p".into(), macos_profile(&policy).into(), "--".into()];
     args.extend(inner.iter().cloned());
     Ok(Launch {
         program: "sandbox-exec".into(),
         args,
-        env: sandbox_env(policy, extra_env),
+        env: sandbox_env(&policy, extra_env),
         cwd: cwd.to_path_buf(),
         kind: SandboxKind::Seatbelt,
         warning: None,
@@ -535,6 +578,7 @@ mod tests {
             scratch_dir: "/private/tmp/writ-scratch".into(),
             read_dirs: vec!["/work/project".into(), "/opt/venv".into()],
             home_dir: Some("/home/dev".into()),
+            exec_allow: vec!["/opt/venv/bin/python".into()],
         }
     }
 
@@ -559,6 +603,11 @@ mod tests {
                 "(allow default)",
                 "(deny network*)",
                 "(deny mach-lookup)",
+                "(deny process-exec*)",
+                "(allow process-exec* (literal \"/opt/venv/bin/python\"))",
+                "(deny signal)",
+                "(allow signal (target self) (target pgrp))",
+                "(deny process-info* (target others))",
                 "(deny file-write*)",
                 "(allow file-write* (subpath \"/private/tmp/writ-scratch\") (literal \"/dev/null\") (literal \"/dev/dtracehelper\"))",
                 "(deny file-read-data (subpath \"/home/dev\"))",
@@ -865,6 +914,8 @@ mod tests {
                 scratch_dir: scratch.path().to_path_buf(),
                 read_dirs: vec![home.path().join("project")],
                 home_dir: Some(home.path().to_path_buf()),
+                // macOS `/bin/sh` starts `/bin/bash` as its variant.
+                exec_allow: vec![PathBuf::from("/bin/bash"), PathBuf::from("/bin/cat")],
             }
             .canonicalized();
             let (h, s) = (policy.home_dir.clone().unwrap(), policy.scratch_dir.clone());
@@ -936,6 +987,50 @@ mod tests {
                 !out.status.success(),
                 "sandboxed process reached the network"
             );
+        }
+
+        #[test]
+        fn only_the_started_program_and_exec_allow_may_run() {
+            let mut f = fixture();
+            let out = run(&f, "/usr/bin/true; echo status=$?");
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(
+                !text.contains("status=0"),
+                "exec of /usr/bin/true was allowed: {text}"
+            );
+            // Allowed once it is on the list.
+            f.policy.exec_allow.push(PathBuf::from("/usr/bin/true"));
+            let out = run(&f, "/usr/bin/true; echo status=$?");
+            assert!(String::from_utf8_lossy(&out.stdout).contains("status=0"));
+        }
+
+        #[test]
+        fn signals_reach_only_the_sandboxed_process_group() {
+            use std::os::unix::process::CommandExt;
+            let f = fixture();
+            let mut victim = Command::new("/bin/sleep")
+                .arg("60")
+                .process_group(0)
+                .spawn()
+                .unwrap();
+            let out = run(&f, &format!("kill -TERM {}; echo status=$?", victim.id()));
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(!text.contains("status=0"), "signal was delivered: {text}");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            assert!(
+                victim.try_wait().unwrap().is_none(),
+                "the outside process died"
+            );
+            victim.kill().unwrap();
+            let _ = victim.wait();
         }
 
         #[test]

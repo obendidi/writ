@@ -14,12 +14,14 @@ use std::path::Path;
 /// File name of the lock, at the project root.
 pub const LOCK_FILE: &str = "writ.lock";
 /// The lock format this crate reads and writes.
-pub const LOCK_FORMAT: u32 = 1;
+pub const LOCK_FORMAT: u32 = 2;
 /// SSH signature namespace for `writ.lock`. Signatures made for another namespace do not verify.
 pub const NAMESPACE: &str = "writ-seal";
 /// First line of the signing payload; separates this document type from anything else signed with
 /// the same key.
-pub const PAYLOAD_HEADER: &str = "writ.lock v1";
+pub const PAYLOAD_HEADER: &str = "writ.lock v2";
+/// The project settings file, sealed together with the contracts.
+pub const CONFIG_FILE: &str = "writ.toml";
 
 const ARMOR_BEGIN: &str = "-----BEGIN SSH SIGNATURE-----";
 const ARMOR_END: &str = "-----END SSH SIGNATURE-----";
@@ -29,6 +31,15 @@ const ARMOR_END: &str = "-----END SSH SIGNATURE-----";
 pub struct ContractEntry {
     /// Module name (the file stem).
     pub module: String,
+    /// Path relative to the project root, with `/` separators.
+    pub path: String,
+    /// Lowercase hex SHA-256 of the file bytes.
+    pub sha256: String,
+}
+
+/// A sealed file that is not a contract: `writ.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FileEntry {
     /// Path relative to the project root, with `/` separators.
     pub path: String,
     /// Lowercase hex SHA-256 of the file bytes.
@@ -45,6 +56,11 @@ pub struct Lock {
     pub signer: String,
     /// `YYYY-MM-DDTHH:MM:SSZ`.
     pub timestamp: String,
+    /// The project this lock belongs to: `[writ] project` in `writ.toml`. A lock sealed for
+    /// another project does not verify here.
+    pub project: String,
+    /// `writ.toml`, which decides how verification runs, is sealed with the contracts.
+    pub config: FileEntry,
     /// Sealed contracts, sorted by module.
     pub contracts: Vec<ContractEntry>,
     /// Armored SSH signature (`-----BEGIN SSH SIGNATURE-----` ...) over [`Lock::payload`].
@@ -58,9 +74,18 @@ struct RawLock {
     writ_version: String,
     signer: String,
     timestamp: String,
+    project: String,
     signature: String,
+    config: RawFile,
     #[serde(default)]
     contract: Vec<RawEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFile {
+    path: String,
+    sha256: String,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +103,8 @@ impl Lock {
         writ_version: &str,
         signer: &str,
         timestamp: &str,
+        project: &str,
+        config: FileEntry,
         mut contracts: Vec<ContractEntry>,
     ) -> Self {
         contracts.sort_by(|a, b| a.module.cmp(&b.module).then_with(|| a.path.cmp(&b.path)));
@@ -86,6 +113,8 @@ impl Lock {
             writ_version: writ_version.to_string(),
             signer: signer.to_string(),
             timestamp: timestamp.to_string(),
+            project: project.to_string(),
+            config,
             contracts,
             signature: String::new(),
         }
@@ -108,6 +137,13 @@ impl Lock {
         let _ = writeln!(out, "writ_version: {}", json_quote(&self.writ_version));
         let _ = writeln!(out, "signer: {}", json_quote(&self.signer));
         let _ = writeln!(out, "timestamp: {}", json_quote(&self.timestamp));
+        let _ = writeln!(out, "project: {}", json_quote(&self.project));
+        let _ = writeln!(
+            out,
+            "config: {} {}",
+            self.config.sha256,
+            json_quote(&self.config.path)
+        );
         for c in contracts {
             let _ = writeln!(
                 out,
@@ -140,7 +176,11 @@ impl Lock {
         let _ = writeln!(out, "writ_version = {}", toml_quote(&self.writ_version));
         let _ = writeln!(out, "signer = {}", toml_quote(&self.signer));
         let _ = writeln!(out, "timestamp = {}", toml_quote(&self.timestamp));
+        let _ = writeln!(out, "project = {}", toml_quote(&self.project));
         let _ = writeln!(out, "signature = '''\n{}\n'''", self.signature.trim());
+        out.push_str("\n[config]\n");
+        let _ = writeln!(out, "path = {}", toml_quote(&self.config.path));
+        let _ = writeln!(out, "sha256 = {}", toml_quote(&self.config.sha256));
         for c in &self.contracts {
             out.push('\n');
             out.push_str("[[contract]]\n");
@@ -172,6 +212,14 @@ impl Lock {
         validate_text("writ_version", &raw.writ_version)?;
         validate_principal(&raw.signer).map_err(|e| lock_error(e.message))?;
         validate_timestamp(&raw.timestamp)?;
+        validate_project_id(&raw.project).map_err(|e| lock_error(e.message))?;
+        validate_sha256(&raw.config.sha256)?;
+        if raw.config.path != CONFIG_FILE {
+            return Err(lock_error(format!(
+                "the sealed settings file must be `{CONFIG_FILE}`, not `{}`",
+                raw.config.path
+            )));
+        }
         let signature = raw.signature.trim().to_string();
         validate_armor(&signature)?;
 
@@ -213,6 +261,11 @@ impl Lock {
             writ_version: raw.writ_version,
             signer: raw.signer,
             timestamp: raw.timestamp,
+            project: raw.project,
+            config: FileEntry {
+                path: raw.config.path,
+                sha256: raw.config.sha256,
+            },
             contracts,
             signature,
         })
@@ -302,6 +355,22 @@ pub fn validate_principal(principal: &str) -> Result<(), SealError> {
         Err(SealError::new(
             Code::Key,
             format!("signer principal `{principal}` must use only letters, digits, and . _ @ + -"),
+        ))
+    }
+}
+
+/// Project id: letters, digits, `.`, `_`, `-`, 8 to 128 characters.
+pub fn validate_project_id(id: &str) -> Result<(), SealError> {
+    let ok = (8..=128).contains(&id.len())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if ok {
+        Ok(())
+    } else {
+        Err(SealError::new(
+            Code::Project,
+            format!("project id `{id}` must be 8 to 128 letters, digits, and . _ -"),
         ))
     }
 }
@@ -396,6 +465,11 @@ mod tests {
             "0.1.0",
             "alice@example.com",
             "2026-12-10T12:00:00Z",
+            "proj-0123456789abcdef",
+            FileEntry {
+                path: "writ.toml".into(),
+                sha256: "ef".repeat(32),
+            },
             vec![entry("ledger", 0xab), entry("money", 0xcd)],
         )
         .with_signature(FAKE_SIG)
@@ -417,10 +491,13 @@ mod tests {
         assert_eq!(
             a.payload(),
             format!(
-                "writ.lock v1\nformat: 1\nwrit_version: \"0.1.0\"\nsigner: \"alice@example.com\"\n\
+                "writ.lock v2\nformat: 2\nwrit_version: \"0.1.0\"\nsigner: \"alice@example.com\"\n\
                  timestamp: \"2026-12-10T12:00:00Z\"\n\
+                 project: \"proj-0123456789abcdef\"\n\
+                 config: {} \"writ.toml\"\n\
                  contract: \"ledger\" {} \"contracts/ledger.writ\"\n\
                  contract: \"money\" {} \"contracts/money.writ\"\n",
+                "ef".repeat(32),
                 "ab".repeat(32),
                 "cd".repeat(32)
             )
@@ -448,6 +525,12 @@ mod tests {
         let mut c = sample();
         c.contracts.pop();
         assert_ne!(c.payload(), base);
+        let mut proj = sample();
+        proj.project = "another-project-id".into();
+        assert_ne!(proj.payload(), base);
+        let mut cfg = sample();
+        cfg.config.sha256 = "00".repeat(32);
+        assert_ne!(cfg.payload(), base);
     }
 
     #[test]
@@ -455,7 +538,7 @@ mod tests {
         let lock = sample();
         let text = format!(
             "# extra comment\n\n{}",
-            lock.to_toml().replace("format = 1", "format   =   1")
+            lock.to_toml().replace("format = 2", "format   =   2")
         );
         assert_eq!(Lock::parse(&text).unwrap().payload(), lock.payload());
     }
@@ -475,11 +558,20 @@ mod tests {
         let wrong_module = good.replace("module = \"ledger\"", "module = \"other\"");
         assert_eq!(Lock::parse(&wrong_module).unwrap_err().code, Code::Lock);
 
-        let future = good.replace("format = 1", "format = 2");
+        let future = good.replace("format = 2", "format = 3");
         assert_eq!(Lock::parse(&future).unwrap_err().code, Code::Lock);
 
         let no_sig = good.replace(FAKE_SIG, "nope");
         assert_eq!(Lock::parse(&no_sig).unwrap_err().code, Code::Signature);
+
+        let old_format = good.replace("format = 2", "format = 1");
+        assert_eq!(Lock::parse(&old_format).unwrap_err().code, Code::Lock);
+
+        let bad_project = good.replace("proj-0123456789abcdef", "x");
+        assert_eq!(Lock::parse(&bad_project).unwrap_err().code, Code::Lock);
+
+        let wrong_config = good.replace("path = \"writ.toml\"", "path = \"other.toml\"");
+        assert_eq!(Lock::parse(&wrong_config).unwrap_err().code, Code::Lock);
 
         let bad_signer = good.replace("alice@example.com", "al ice");
         assert_eq!(Lock::parse(&bad_signer).unwrap_err().code, Code::Lock);

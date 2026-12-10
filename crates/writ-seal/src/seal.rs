@@ -7,8 +7,8 @@
 use crate::diff::unified_diff;
 use crate::error::{Code, SealDiagnostic, SealError};
 use crate::lock::{
-    ContractEntry, LOCK_FILE, Lock, is_valid_module, load_lock, validate_module, validate_rel_path,
-    write_lock,
+    CONFIG_FILE, ContractEntry, FileEntry, LOCK_FILE, Lock, is_valid_module, load_lock,
+    validate_module, validate_project_id, validate_rel_path, write_lock,
 };
 use crate::ssh::{self, SigningKey};
 use crate::tty::HumanApproval;
@@ -150,9 +150,86 @@ pub fn sealed_copy_path(root: &Path, module: &str) -> PathBuf {
     root.join(SEALED_DIR).join(format!("{module}.writ"))
 }
 
+/// Where the sealed copy of `writ.toml` lives.
+pub fn sealed_config_path(root: &Path) -> PathBuf {
+    root.join(SEALED_DIR).join(CONFIG_FILE)
+}
+
+/// `[writ] project` from `<root>/writ.toml`, when it is there and well formed.
+pub fn read_project_id(root: &Path) -> Option<String> {
+    let text = fs::read_to_string(root.join(CONFIG_FILE)).ok()?;
+    let table: toml::Table = text.parse().ok()?;
+    let id = table.get("writ")?.get("project")?.as_str()?.to_string();
+    validate_project_id(&id).ok()?;
+    Some(id)
+}
+
+/// A fresh random project id: 32 lowercase hex digits.
+pub fn new_project_id() -> String {
+    let mut bytes = [0u8; 16];
+    let ok = fs::File::open("/dev/urandom")
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes))
+        .is_ok();
+    if !ok {
+        let seed = format!(
+            "{}-{:?}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH),
+            root_entropy()
+        );
+        let digest = sha256_hex(seed.as_bytes());
+        return digest[..32].to_string();
+    }
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn root_entropy() -> u64 {
+    let local = 0u8;
+    std::ptr::addr_of!(local) as usize as u64
+}
+
+/// Write `project = "<id>"` into `[writ]` of `<root>/writ.toml` (creating the table when there is
+/// none). The file's other lines are kept as they are. Does nothing when an id is already there.
+pub fn add_project_id(root: &Path, id: &str) -> Result<bool, SealError> {
+    validate_project_id(id)?;
+    let path = root.join(CONFIG_FILE);
+    let text = fs::read_to_string(&path).map_err(|e| SealError::io("read", &path, &e))?;
+    if read_project_id(root).is_some() {
+        return Ok(false);
+    }
+    let mut out = String::new();
+    let mut done = false;
+    for line in text.split_inclusive('\n') {
+        out.push_str(line);
+        if !done && line.trim() == "[writ]" {
+            out.push_str(&format!("project = \"{id}\"\n"));
+            done = true;
+        }
+    }
+    if !done {
+        out = format!("[writ]\nproject = \"{id}\"\n\n{text}");
+    }
+    atomic_write(&path, out.as_bytes())?;
+    if read_project_id(root).as_deref() != Some(id) {
+        atomic_write(&path, text.as_bytes())?;
+        return Err(SealError::new(
+            Code::Project,
+            "could not add a project id to writ.toml (is `project` already set to something invalid?)",
+        )
+        .with_fix("add `project = \"<32 hex digits>\"` under `[writ]` by hand"));
+    }
+    Ok(true)
+}
+
 /// The sealed copy of a contract, if it exists and still matches the hash in the lock.
 pub fn read_sealed_copy(root: &Path, entry: &ContractEntry) -> Option<Vec<u8>> {
     let bytes = fs::read(sealed_copy_path(root, &entry.module)).ok()?;
+    (sha256_hex(&bytes) == entry.sha256).then_some(bytes)
+}
+
+/// The sealed copy of `writ.toml`, if it exists and still matches the hash in the lock.
+pub fn read_sealed_config(root: &Path, entry: &FileEntry) -> Option<Vec<u8>> {
+    let bytes = fs::read(sealed_config_path(root)).ok()?;
     (sha256_hex(&bytes) == entry.sha256).then_some(bytes)
 }
 
@@ -221,6 +298,18 @@ pub struct PlannedContract {
     content: Vec<u8>,
 }
 
+/// `writ.toml` as it would be sealed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlannedConfig {
+    pub path: String,
+    pub sha256: String,
+    pub status: PlanStatus,
+    pub diff: Option<String>,
+    pub baseline_unavailable: bool,
+    #[serde(skip)]
+    content: Vec<u8>,
+}
+
 /// A contract in the previous lock that no longer exists on disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RemovedContract {
@@ -233,6 +322,9 @@ pub struct RemovedContract {
 /// What `writ seal` is about to sign.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SealPlan {
+    /// The project id from `writ.toml`; signed into the lock.
+    pub project: String,
+    pub config: PlannedConfig,
     pub contracts: Vec<PlannedContract>,
     pub removed: Vec<RemovedContract>,
     /// The lock being replaced, when there is a readable one.
@@ -245,6 +337,11 @@ impl SealPlan {
     /// True when sealing would change `writ.lock`'s contract list or hashes.
     pub fn has_changes(&self) -> bool {
         self.previous.is_none()
+            || self.config.status != PlanStatus::Unchanged
+            || self
+                .previous
+                .as_ref()
+                .is_some_and(|p| p.project != self.project)
             || !self.removed.is_empty()
             || self
                 .contracts
@@ -255,6 +352,9 @@ impl SealPlan {
     /// Every diff in the plan, in contract order, as one text for display.
     pub fn render_diffs(&self) -> String {
         let mut out = String::new();
+        if let Some(d) = &self.config.diff {
+            out.push_str(d);
+        }
         for c in &self.contracts {
             if let Some(d) = &c.diff {
                 out.push_str(d);
@@ -285,6 +385,18 @@ pub fn plan_seal(
         }
     }
 
+    let project = read_project_id(root).ok_or_else(|| {
+        SealError::new(
+            Code::Project,
+            format!("{CONFIG_FILE} has no `[writ] project` id, which a seal is bound to"),
+        )
+        .with_fix("run `writ seal` (it adds one) or `writ init`")
+    })?;
+    let config_path = root.join(CONFIG_FILE);
+    let config_content =
+        fs::read(&config_path).map_err(|e| SealError::io("read", &config_path, &e))?;
+    let config_sha = sha256_hex(&config_content);
+
     let mut warnings = Vec::new();
     let previous = match load_lock(root) {
         Ok(lock) => lock,
@@ -301,6 +413,51 @@ pub fn plan_seal(
             e.message
         ));
     }
+
+    if let Some(prev) = &previous
+        && prev.project != project
+    {
+        warnings.push(format!(
+            "the previous seal belongs to project {} but {CONFIG_FILE} says {project}",
+            prev.project
+        ));
+    }
+    let config_text = String::from_utf8_lossy(&config_content).into_owned();
+    let (config_status, config_diff, config_baseline_unavailable) =
+        match previous.as_ref().map(|p| &p.config) {
+            None => (
+                PlanStatus::New,
+                Some(unified_diff(
+                    "/dev/null",
+                    &format!("b/{CONFIG_FILE}"),
+                    "",
+                    &config_text,
+                )),
+                false,
+            ),
+            Some(prev) if prev.sha256 == config_sha => (PlanStatus::Unchanged, None, false),
+            Some(prev) => match read_sealed_config(root, prev) {
+                Some(old) => (
+                    PlanStatus::Modified,
+                    Some(unified_diff(
+                        &format!("a/{CONFIG_FILE} (sealed)"),
+                        &format!("b/{CONFIG_FILE}"),
+                        &String::from_utf8_lossy(&old),
+                        &config_text,
+                    )),
+                    false,
+                ),
+                None => (PlanStatus::Modified, None, true),
+            },
+        };
+    let config = PlannedConfig {
+        path: CONFIG_FILE.to_string(),
+        sha256: config_sha,
+        status: config_status,
+        diff: config_diff,
+        baseline_unavailable: config_baseline_unavailable,
+        content: config_content,
+    };
 
     let mut planned = Vec::with_capacity(contracts.len());
     for file in contracts {
@@ -373,6 +530,8 @@ pub fn plan_seal(
         .collect();
 
     Ok(SealPlan {
+        project,
+        config,
         contracts: planned,
         removed,
         previous,
@@ -425,6 +584,18 @@ pub fn seal(
         }
     }
 
+    let config_now = fs::read(root.join(CONFIG_FILE))
+        .map_err(|e| SealError::io("read", &root.join(CONFIG_FILE), &e))?;
+    if sha256_hex(&config_now) != plan.config.sha256
+        || read_project_id(root).as_deref() != Some(&plan.project)
+    {
+        return Err(SealError::new(
+            Code::Changed,
+            format!("{CONFIG_FILE} changed after it was shown for approval; nothing was sealed"),
+        )
+        .with_fix("run `writ seal` again and review the new diff"));
+    }
+
     let entries = plan
         .contracts
         .iter()
@@ -435,7 +606,17 @@ pub fn seal(
         })
         .collect();
     let timestamp = opts.timestamp.clone().unwrap_or_else(now_rfc3339);
-    let lock = Lock::unsigned(&opts.writ_version, &opts.signer, &timestamp, entries);
+    let lock = Lock::unsigned(
+        &opts.writ_version,
+        &opts.signer,
+        &timestamp,
+        &plan.project,
+        FileEntry {
+            path: plan.config.path.clone(),
+            sha256: plan.config.sha256.clone(),
+        },
+        entries,
+    );
     // Re-parse the TOML we would write: what is signed must be what a reader will see.
     let payload = lock.payload();
     let signature = ssh::sign(payload.as_bytes(), &opts.key)?;
@@ -470,6 +651,7 @@ pub fn seal(
     for c in &plan.contracts {
         atomic_write(&sealed_copy_path(root, &c.module), &c.content)?;
     }
+    atomic_write(&sealed_config_path(root), &plan.config.content)?;
     prune_sealed_copies(root, &lock);
     write_lock(root, &lock)?;
     Ok(lock)
@@ -614,6 +796,85 @@ pub fn check_drift(
     (statuses, diags)
 }
 
+/// `writ.toml` against the lock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ConfigStatus {
+    pub path: String,
+    pub state: ContractState,
+    pub sealed_sha256: String,
+    pub current_sha256: Option<String>,
+}
+
+/// Compare `writ.toml` with the lock, and the lock's project id with the one `writ.toml` names.
+pub fn check_config(root: &Path, lock: &Lock) -> (ConfigStatus, Vec<SealDiagnostic>) {
+    let mut diags = Vec::new();
+    let current = fs::read(root.join(CONFIG_FILE))
+        .ok()
+        .map(|b| sha256_hex(&b));
+    let state = match &current {
+        None => ContractState::Missing,
+        Some(h) if *h == lock.config.sha256 => ContractState::Sealed,
+        Some(_) => ContractState::Changed,
+    };
+    match state {
+        ContractState::Missing => diags.push(SealDiagnostic {
+            code: Code::Missing,
+            module: None,
+            file: CONFIG_FILE.to_string(),
+            message: format!("{CONFIG_FILE} is sealed in {LOCK_FILE} but does not exist"),
+            fix: Some("restore it from version control".to_string()),
+        }),
+        ContractState::Changed => diags.push(SealDiagnostic {
+            code: Code::Changed,
+            module: None,
+            file: CONFIG_FILE.to_string(),
+            message: format!(
+                "{CONFIG_FILE} changed since it was sealed (sealed sha256 {}, now {}); it decides how \
+                 verification runs",
+                short(&lock.config.sha256),
+                short(current.as_deref().unwrap_or_default())
+            ),
+            fix: Some(format!(
+                "do not edit {CONFIG_FILE}; ask the human to review the change and run `writ seal`, or to \
+                 restore the sealed version ({SEALED_DIR}/{CONFIG_FILE})"
+            )),
+        }),
+        _ => {}
+    }
+    match read_project_id(root) {
+        Some(id) if id == lock.project => {}
+        Some(id) => diags.push(SealDiagnostic {
+            code: Code::Project,
+            module: None,
+            file: LOCK_FILE.to_string(),
+            message: format!(
+                "{LOCK_FILE} was sealed for project {}, but {CONFIG_FILE} names project {id}: the lock belongs to another project",
+                lock.project
+            ),
+            fix: Some("restore this project's writ.lock, or ask the human to run `writ seal`".to_string()),
+        }),
+        None => diags.push(SealDiagnostic {
+            code: Code::Project,
+            module: None,
+            file: CONFIG_FILE.to_string(),
+            message: format!(
+                "{CONFIG_FILE} has no `[writ] project` id, but {LOCK_FILE} is sealed for project {}",
+                lock.project
+            ),
+            fix: Some("restore writ.toml from version control".to_string()),
+        }),
+    }
+    (
+        ConfigStatus {
+            path: CONFIG_FILE.to_string(),
+            state,
+            sealed_sha256: lock.config.sha256.clone(),
+            current_sha256: current,
+        },
+        diags,
+    )
+}
+
 fn short(hash: &str) -> &str {
     hash.get(..12).unwrap_or(hash)
 }
@@ -634,6 +895,8 @@ pub enum SignatureState {
 pub struct SealReport {
     pub lock: Option<Lock>,
     pub signature: SignatureState,
+    /// `writ.toml` against the lock; `None` without a readable lock.
+    pub config: Option<ConfigStatus>,
     pub contracts: Vec<ContractStatus>,
     pub diagnostics: Vec<SealDiagnostic>,
 }
@@ -667,6 +930,7 @@ pub fn verify_seal(root: &Path, on_disk: &[ContractFile], allowed_signers: &Path
             return SealReport {
                 lock: None,
                 signature: SignatureState::Invalid,
+                config: None,
                 contracts,
                 diagnostics,
             };
@@ -683,11 +947,17 @@ pub fn verify_seal(root: &Path, on_disk: &[ContractFile], allowed_signers: &Path
             }
         },
     };
+    let config = lock.as_ref().map(|l| {
+        let (status, diags) = check_config(root, l);
+        diagnostics.extend(diags);
+        status
+    });
     let (contracts, drift) = check_drift(root, lock.as_ref(), on_disk);
     diagnostics.extend(drift);
     SealReport {
         lock,
         signature,
+        config,
         contracts,
         diagnostics,
     }
@@ -708,6 +978,11 @@ mod tests {
         fn new() -> Self {
             let dir = TempDir::new("writ-seal-project").unwrap();
             fs::create_dir_all(dir.path().join("contracts")).unwrap();
+            fs::write(
+                dir.path().join("writ.toml"),
+                "[writ]\nproject = \"testproject0001\"\n",
+            )
+            .unwrap();
             Project {
                 dir,
                 keys: test_keys("alice@example.com"),
@@ -955,6 +1230,8 @@ mod tests {
             &lock.writ_version,
             &lock.signer,
             &lock.timestamp,
+            &lock.project,
+            lock.config.clone(),
             lock.contracts.clone(),
         );
         let sig = ssh::sign(unsigned.payload().as_bytes(), &SigningKey::Path(attacker)).unwrap();
@@ -1081,6 +1358,116 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(find_invisible_chars("a\u{7}b").len(), 1);
+    }
+
+    #[test]
+    fn editing_writ_toml_after_sealing_is_a_change() {
+        let p = Project::new();
+        p.write("ledger", LEDGER);
+        p.seal();
+        let toml = p.root().join("writ.toml");
+        let text = fs::read_to_string(&toml).unwrap();
+        fs::write(&toml, format!("{text}\n[verify]\ncases = 1\n")).unwrap();
+        let report = p.verify();
+        assert_eq!(p.codes(), [Code::Changed]);
+        let d = &report.diagnostics[0];
+        assert_eq!(d.file, "writ.toml");
+        assert_eq!(
+            report.config.as_ref().unwrap().state,
+            ContractState::Changed
+        );
+        // The next seal shows the settings diff.
+        let plan = p.plan();
+        assert_eq!(plan.config.status, PlanStatus::Modified);
+        assert!(
+            plan.render_diffs().contains("+cases = 1"),
+            "{}",
+            plan.render_diffs()
+        );
+        assert!(plan.has_changes());
+    }
+
+    #[test]
+    fn a_lock_sealed_for_another_project_does_not_verify_here() {
+        let a = Project::new();
+        a.write(
+            "ledger",
+            "writ ledger\n\nfn fee(x: int) -> int:\n    ensures:\n        result >= 0\n",
+        );
+        a.seal();
+        // Project B is sealed by the same human, and its lock and contract are copied over.
+        let b = Project::new();
+        fs::write(
+            b.root().join("writ.toml"),
+            "[writ]\nproject = \"otherproject02\"\n",
+        )
+        .unwrap();
+        b.write("ledger", LEDGER);
+        let opts = SealOptions {
+            allowed_signers: a.keys.allowed.clone(),
+            key: SigningKey::Path(a.keys.key.clone()),
+            ..a.opts()
+        };
+        let plan = plan_seal(b.root(), &b.contracts(), &a.keys.allowed).unwrap();
+        seal(b.root(), &plan, &opts, &HumanApproval::unchecked()).unwrap();
+        fs::copy(b.root().join("writ.lock"), a.root().join("writ.lock")).unwrap();
+        fs::copy(
+            b.root().join("contracts/ledger.writ"),
+            a.root().join("contracts/ledger.writ"),
+        )
+        .unwrap();
+        let report = a.verify();
+        assert!(!report.is_clean());
+        let codes: Vec<Code> = report.diagnostics.iter().map(|d| d.code).collect();
+        assert!(codes.contains(&Code::Project), "{codes:?}");
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("another project"))
+        );
+        // The signature itself is fine: the lock is genuine, just not this project's.
+        assert_eq!(report.signature, SignatureState::Valid);
+    }
+
+    #[test]
+    fn a_project_without_an_id_cannot_be_sealed_and_gets_one_from_add_project_id() {
+        let p = Project::new();
+        fs::write(
+            p.root().join("writ.toml"),
+            "# mine\n[writ]\ncontracts = \"contracts\"\n",
+        )
+        .unwrap();
+        p.write("ledger", LEDGER);
+        let err = plan_seal(p.root(), &p.contracts(), &p.keys.allowed).unwrap_err();
+        assert_eq!(err.code, Code::Project);
+        let id = new_project_id();
+        assert_eq!(id.len(), 32);
+        assert_ne!(id, new_project_id());
+        assert!(add_project_id(p.root(), &id).unwrap());
+        assert!(
+            !add_project_id(p.root(), &new_project_id()).unwrap(),
+            "an existing id stays"
+        );
+        assert_eq!(read_project_id(p.root()).as_deref(), Some(id.as_str()));
+        let text = fs::read_to_string(p.root().join("writ.toml")).unwrap();
+        assert_eq!(
+            text,
+            format!("# mine\n[writ]\nproject = \"{id}\"\ncontracts = \"contracts\"\n")
+        );
+        p.seal();
+        assert!(p.verify().is_clean());
+    }
+
+    #[test]
+    fn add_project_id_creates_the_table_when_missing() {
+        let p = Project::new();
+        fs::write(p.root().join("writ.toml"), "[verify]\ncases = 5\n").unwrap();
+        assert!(add_project_id(p.root(), "abcdefgh1234").unwrap());
+        assert_eq!(
+            fs::read_to_string(p.root().join("writ.toml")).unwrap(),
+            "[writ]\nproject = \"abcdefgh1234\"\n\n[verify]\ncases = 5\n"
+        );
     }
 
     #[test]

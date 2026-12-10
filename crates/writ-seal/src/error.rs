@@ -26,6 +26,8 @@ pub enum Code {
     Tool,
     /// A file could not be read or written.
     Io,
+    /// `writ.lock` was sealed for another project, or the project has no id.
+    Project,
 }
 
 impl Code {
@@ -40,6 +42,7 @@ impl Code {
             Code::Key => "E_SEAL_KEY",
             Code::Tool => "E_SEAL_TOOL",
             Code::Io => "E_SEAL_IO",
+            Code::Project => "E_SEAL_PROJECT",
         }
     }
 }
