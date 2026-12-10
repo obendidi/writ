@@ -30,7 +30,7 @@ const RUNTIME_VERSION = "0.1.0";
 const FAST_CHECK_VERSION = "4.11.0";
 const NO_SHRINK = new Set(["V_TIMEOUT", "V_NONDETERMINISTIC", "V_REQUIRES_UNSATISFIABLE"]);
 const RESTRICTIVE_THRESHOLD = 0.05;
-const DETERMINISM_SAMPLE_SIZE = 40;
+const DETERMINISM_SAMPLE_SIZE = 200;
 
 export function makeRuntimeMeta() {
   return {
