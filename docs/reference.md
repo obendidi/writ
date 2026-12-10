@@ -297,8 +297,8 @@ in every runtime.
 Special names: `result` (in `ensures`), `error` (in `on raise`), `it` (in `where`), `prev` (in a source
 method's return refinement), `old(x)` (pre-call value of a `mut` parameter or a model port's state).
 
-Optional values are narrowed by a preceding test in the same expression: after `x != none` (or
-`x is not none` spelled as `x != none`) on the left of `and` or `implies`, or in the condition of
+Optional values are narrowed by a preceding test in the same expression: after `x != none` on the
+left of `and` or `implies`, or in the condition of
 `a if x != none else b`, `x` has its non-optional type on the right.
 
 Evaluating a contract expression can fail, for example `m[k]` with a missing key or division by zero.
