@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Writ — Review the contract, not the code.</title>
+  <meta name="description" content="Writ is a contract language and deterministic referee for code written by coding agents in Python and TypeScript.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b5388'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='ui-monospace,monospace' font-size='19' font-weight='700' fill='%23ffffff'%3Ew%3C/text%3E%3C/svg%3E">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("writ-theme");
+        if (t === "light" || t === "dark") {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="wordmark" href="#top">
+        <span>writ</span>
+        <span class="wordmark-version" data-meta="version">v0.1</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#problem">Problem</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#checks">Checks</a>
+        <a href="#agents">Agents</a>
+        <a href="#trust">Trust</a>
+        <a href="#why-not">Compare</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <button type="button" id="theme-toggle" class="theme-toggle" aria-pressed="false">Dark theme</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 1. Hero -->
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="hero-kicker">Python &amp; TypeScript · Deterministic referee</div>
+          <h1>Review the contract, not the code.</h1>
+          <p class="hero-subhead">
+            Writ turns your request into a short contract, asks you about everything it leaves open, and holds your coding agent to it — checked by a deterministic referee, not another model.
+          </p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="#how-it-works">How it works</a>
+            <a class="link-quiet" href="#agents">Set up in 3 lines</a>
+            <a class="link-quiet" href="#trust">Trust model</a>
+          </div>
+        </div>
+
+        <figure class="code-frame code-wrap" style="margin:0;">
+          <div class="code-bar">
+            <span class="code-bar-title">writ gaps</span>
+            <span class="code-bar-tag">real output · ledger</span>
+          </div>
+          <pre><code class="lang-cli">Gap apply_batch-1 (ledger.apply_batch)
+  Your contract allows two different outcomes for this input. Which is right?
+  call: apply_batch({"b": 1, "a": 0}, [Transfer(src="b", dst="a", amount=1, fee_bps=0)])
+  A: returns {"b": 0, "a": 1}; calls events.emit("TX:b->a:1")  [current implementation]
+     adds: apply_batch({"b": 1, "a": 0}, [Transfer(src="b", dst="a", amount=1, fee_bps=0)]) == {"b": 0, "a": 1}
+  B: raises Insufficient; makes no port calls  [mutant: src/ledger.py:17 `&lt;` changed to `&lt;=`]
+     adds: apply_batch({"b": 1, "a": 0}, [Transfer(src="b", dst="a", amount=1, fee_bps=0)]) raises Insufficient
+  answer with: writ gaps --answer apply_batch-1=A  (or =B)</code></pre>
+          <figcaption class="code-caption">
+            When the contract did not specify whether an exact-balance transfer succeeds or raises <code>Insufficient</code>, <code>writ gaps</code> found the boundary and asked the human.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 2. The problem, measured -->
+    <section class="section" id="problem">
+      <div class="container">
+        <h2>The problem, measured</h2>
+        <p class="section-lead">
+          Agents rarely get explicit requests wrong; they guess at what you didn't say. When a short request omits edge conventions, tests written alongside the code pass while the implementation quietly disagrees with your intent.
+        </p>
+
+        <div class="pilot-layout">
+          <div class="pilot-panel">
+            <div class="pilot-panel-head">
+              <h3>Silent bugs in pilot runs</h3>
+              <span id="pilot-meta" class="pilot-meta">loading data.json…</span>
+            </div>
+            <div id="pilot-chart" class="chart-host" aria-live="polite">
+              <noscript>
+                <div class="data-error">Enable JavaScript to render pilot measurements from <code>site/data.json</code>.</div>
+              </noscript>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="pilot-table">
+              <thead>
+                <tr>
+                  <th scope="col">Model</th>
+                  <th scope="col" class="num">Pass</th>
+                  <th scope="col" class="num">Silent bugs</th>
+                  <th scope="col">Silent cases / notes</th>
+                  <th scope="col">Measurement</th>
+                </tr>
+              </thead>
+              <tbody id="pilot-table-body">
+                <tr>
+                  <td colspan="5" class="pilot-meta">Loading pilot table from <code>site/data.json</code>…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="pilot-caveat">
+          <p><strong id="pilot-finding"></strong></p>
+          <p id="pilot-caveat"></p>
+          <p class="pilot-meta" id="pilot-source"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. How it works -->
+    <section class="section" id="how-it-works">
+      <div class="container">
+        <h2>How it works</h2>
+        <p class="section-lead">
+          Four steps turn an informal request into a sealed boundary your coding agent cannot quietly rewrite. All contract and CLI outputs below come from running the v0.1 release binary against <code>examples/ledger</code>.
+        </p>
+
+        <div class="steps-list">
+          <!-- Step 1 -->
+          <article class="step-item">
+            <div class="step-meta">
+              <span class="step-num">Step 1</span>
+              <h3>Approve a short contract</h3>
+              <p>
+                Your agent drafts a <code>.writ</code> file describing types, error variants, effect ports, postconditions, and examples. Contracts hold no implementation code and bind directly to Python or TypeScript files by path.
+              </p>
+            </div>
+            <div class="step-artifact">
+              <div class="code-frame">
+                <div class="code-bar">
+                  <span class="code-bar-title">examples/ledger/contracts/ledger.writ</span>
+                  <span class="code-bar-tag">lines 1–48</span>
+                </div>
+                <pre><code class="lang-writ">writ ledger
+bind python "src/ledger.py"
+bind typescript "src/ledger.ts" camelcase
+
+type Account = str where 1 &lt;= len(it) &lt;= 6
+type Cents = int where it &gt;= 0
+
+type Transfer:
+    src: Account
+    dst: Account
+    amount: Cents where it &gt; 0
+    fee_bps: int where 0 &lt;= it &lt;= 1_000
+
+enum LedgerError:
+    UnknownAccount
+    SelfTransfer
+    Insufficient
+
+port Events:
+    fn emit(line: str)
+
+def fee(t: Transfer) -&gt; int:
+    return t.amount * t.fee_bps // 10_000
+
+# Apply one transfer: the source pays amount + fee, the destination receives amount.
+def step(balances: map[Account, int], t: Transfer) -&gt; map[Account, int]:
+    debited = balances | {t.src: balances[t.src] - t.amount - fee(t)}
+    return debited | {t.dst: debited[t.dst] + t.amount}
+
+def known(balances: map[Account, Cents], t: Transfer) -&gt; bool:
+    return t.src in balances and t.dst in balances
+
+fn apply_batch(balances: map[Account, Cents], txs: list[Transfer], events: Events) -&gt; map[Account, Cents]:
+    effects: events
+    requires:
+        len(txs) &lt;= 8
+    raises:
+        UnknownAccount when not all(known(balances, t) for t in txs)
+        SelfTransfer when all(known(balances, t) for t in txs) and any(t.src == t.dst for t in txs)
+        Insufficient when all(known(balances, t) and t.src != t.dst for t in txs) and any(min(b.values()) &lt; 0 for b in scan(step, balances, txs))
+    ensures:
+        result == fold(step, balances, txs)
+        events.emit.calls == [f"TX:{t.src}-&gt;{t.dst}:{t.amount}" for t in txs]
+    examples:
+        apply_batch({"a": 100, "b": 0}, [Transfer(src="a", dst="b", amount=50, fee_bps=0)]) == {"a": 50, "b": 50}
+        apply_batch({"a": 2000, "b": 0}, [Transfer(src="a", dst="b", amount=1000, fee_bps=100)]) == {"a": 990, "b": 1000}
+        apply_batch({"a": 10}, [Transfer(src="a", dst="zz", amount=1, fee_bps=0)]) raises UnknownAccount
+        apply_batch({"a": 10, "b": 0}, [Transfer(src="a", dst="b", amount=11, fee_bps=0)]) raises Insufficient</code></pre>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 2 -->
+          <article class="step-item">
+            <div class="step-meta">
+              <span class="step-num">Step 2</span>
+              <h3>Check every edit with <code>writ verify</code></h3>
+              <p>
+                The referee runs your agent's code inside an OS sandbox with generated inputs and recording port fakes, shrinks any violation to a minimal failing call, and prints a replay seed.
+              </p>
+              <p>
+                On <code>bugs/emits_before_failing.py</code>, it catches both a wrong error precedence (<code>V_RAISE_EXPECTED</code>) and an event emitted before the batch raised (<code>V_NOT_TRANSACTIONAL</code>).
+              </p>
+            </div>
+            <div class="step-artifact">
+              <div class="code-frame code-wrap">
+                <div class="code-bar">
+                  <span class="code-bar-title">writ verify --impl bugs/emits_before_failing.py</span>
+                  <span class="code-bar-tag">trimmed trace · exit 1</span>
+                </div>
+                <pre><code class="lang-cli">FAIL ledger [python bugs/emits_before_failing.py]  1 function(s) and law(s), 1 failing
+  FAIL ledger.apply_batch  V_RAISE_EXPECTED
+    contract: contracts/ledger.writ:39  raises: SelfTransfer when all(known(balances, t) for t in txs) and any(t.src == t.dst for t in txs)
+    raised Insufficient, but `SelfTransfer when all(known(balances, t) for t in txs) and any(t.src == t.dst for t in txs)` holds, so it must raise SelfTransfer
+    call: apply_batch({"0": 0, "00": 0, "000": 0}, [Transfer(src="0", dst="00", amount=1, fee_bps=0), Transfer(src="0", dst="0", amount=1, fee_bps=0)])
+    observed: raised Insufficient
+    trace:
+      ...
+      bugs/emits_before_failing.py:15  if result[t["src"]] &lt; t["amount"] + fee:
+      bugs/emits_before_failing.py:16  raise LedgerError("Insufficient")
+  FAIL ledger.apply_batch  V_NOT_TRANSACTIONAL
+    contract: contracts/ledger.writ
+    raised SelfTransfer after calling sink methods of events
+    call: apply_batch({"a": 1, "b": 1}, [Transfer(src="a", dst="b", amount=1, fee_bps=0), Transfer(src="a", dst="a", amount=1, fee_bps=0)])
+    observed: raised SelfTransfer | port calls: events.emit("TX:a-&gt;b:1")
+    trace:
+      ...
+      bugs/emits_before_failing.py:17  result[t["src"]] -= t["amount"] + fee   [result={"a": 0, "b": 1}]
+      bugs/emits_before_failing.py:18  result[t["dst"]] += t["amount"]   [result={"a": 0, "b": 2}]
+      bugs/emits_before_failing.py:19  events.emit(f"TX:{t['src']}-&gt;{t['dst']}:{t['amount']}")
+      ...
+      bugs/emits_before_failing.py:13  raise LedgerError("SelfTransfer")
+warnings:
+  seal: 1 contract(s) not sealed yet; a human approves them with `writ seal`
+writ verify: FAILED. V_NOT_TRANSACTIONAL x1, V_RAISE_EXPECTED x1; 0 passed, 1 failed, 0 error(s); seed 0 (replay with --seed 0); 3.0s</code></pre>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 3 -->
+          <article class="step-item">
+            <div class="step-meta">
+              <span class="step-num">Step 3</span>
+              <h3>Ask the human about gaps with <code>writ gaps</code></h3>
+              <p>
+                Once verification passes, <code>writ gaps</code> mutates the implementation to find concrete inputs where two different outcomes both satisfy the contract.
+              </p>
+              <p>
+                Here, with a looser contract that leaves <code>Insufficient</code> without a <code>when</code> guard and checks only total balance conservation, <code>writ gaps</code> asks whether a balance that covers a transfer with zero left over should succeed or raise. Answering appends the chosen line to <code>examples:</code>.
+              </p>
+            </div>
+            <div class="step-artifact">
+              <div class="code-frame code-wrap">
+                <div class="code-bar">
+                  <span class="code-bar-title">writ gaps</span>
+                  <span class="code-bar-tag">real output · exit 0</span>
+                </div>
+                <pre><code class="lang-cli">Gap apply_batch-1 (ledger.apply_batch)
+  Your contract allows two different outcomes for this input. Which is right?
+  call: apply_batch({"b": 1, "a": 0}, [Transfer(src="b", dst="a", amount=1, fee_bps=0)])
+  A: returns {"b": 0, "a": 1}; calls events.emit("TX:b-&gt;a:1")  [current implementation]
+     adds: apply_batch({"b": 1, "a": 0}, [Transfer(src="b", dst="a", amount=1, fee_bps=0)]) == {"b": 0, "a": 1}
+  B: raises Insufficient; makes no port calls  [mutant: src/ledger.py:17 `&lt;` changed to `&lt;=`]
+     adds: apply_batch({"b": 1, "a": 0}, [Transfer(src="b", dst="a", amount=1, fee_bps=0)]) raises Insufficient
+  answer with: writ gaps --answer apply_batch-1=A  (or =B)
+
+writ gaps: 1 question(s). Answering changes the contract, so it needs a new `writ seal`.</code></pre>
+              </div>
+            </div>
+          </article>
+
+          <!-- Step 4 -->
+          <article class="step-item">
+            <div class="step-meta">
+              <span class="step-num">Step 4</span>
+              <h3>Sign the contract with <code>writ seal</code></h3>
+              <p>
+                <code>writ seal</code> runs only on a human's interactive terminal. It checks the contracts, shows diffs against <code>.writ/sealed/</code>, prints weak-contract lint warnings and any invisible Unicode characters, offers to create <code>.writ/allowed_signers</code> the first time, asks for confirmation, and signs <code>writ.lock</code> with <code>ssh-keygen -Y sign -n writ-seal</code>.
+              </p>
+              <p>
+                When stdin or stdout is not a terminal, it refuses immediately.
+              </p>
+            </div>
+            <div class="step-artifact">
+              <div class="code-frame code-wrap">
+                <div class="code-bar">
+                  <span class="code-bar-title">writ seal — documented interactive flow</span>
+                  <span class="code-bar-tag">from docs/cli.md</span>
+                </div>
+                <pre><code class="lang-cli"># Requires a terminal on stdin and stdout (human approval):
+#   1. Parse and type-check every contract in contracts/.
+#   2. Show diffs against .writ/sealed/ and flag invisible or bidi Unicode.
+#   3. Run `writ lint` to report contracts satisfied by trivial implementations.
+#   4. First run: offer to create .writ/allowed_signers with your SSH public key.
+#   5. Prompt for confirmation on the terminal:
+#        "Seal N contract(s) as &lt;principal&gt; with &lt;key&gt;?"
+#   6. Sign canonical writ.lock payload via `ssh-keygen -Y sign -n writ-seal`
+#      (uses --key / --signer or git config user.signingkey and user.email).</code></pre>
+              </div>
+              <div class="code-frame">
+                <div class="code-bar">
+                  <span class="code-bar-title">writ seal &lt; /dev/null</span>
+                  <span class="code-bar-tag">real non-TTY refusal</span>
+                </div>
+                <pre><code class="lang-cli">E_SEAL_NO_TTY: only a human can seal; ask them to run `writ seal`</code></pre>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Checked on every contract, for free -->
+    <section class="section" id="checks">
+      <div class="container">
+        <h2>Checked on every contract, for free</h2>
+        <p class="section-lead">
+          Even a one-line function signature with no <code>ensures</code> or <code>examples</code> clauses is checked for these eight properties (<a data-link="reference" href="#">docs/reference.md</a> §5.2).
+        </p>
+
+        <dl class="checks-list">
+          <div class="check-row">
+            <dt>V_CRASH</dt>
+            <dd>No uncaught exception other than declared errors, on any input that satisfies <code>requires</code> and refinements.</dd>
+          </div>
+          <div class="check-row">
+            <dt>V_SHAPE</dt>
+            <dd>The result has the declared type and satisfies its refinements.</dd>
+          </div>
+          <div class="check-row">
+            <dt>V_INPUT_MUTATED</dt>
+            <dd>Arguments are unchanged after the call, unless the parameter is marked <code>mut</code>.</dd>
+          </div>
+          <div class="check-row">
+            <dt>V_NONDETERMINISTIC</dt>
+            <dd>Same inputs and port responses give the same result, error, and port calls.</dd>
+          </div>
+          <div class="check-row">
+            <dt>V_EFFECT_UNDECLARED</dt>
+            <dd>Only ports listed in <code>effects</code> are called.</dd>
+          </div>
+          <div class="check-row">
+            <dt>V_AMBIENT</dt>
+            <dd>No file, network, subprocess, environment, clock, or randomness access.</dd>
+          </div>
+          <div class="check-row">
+            <dt>V_NOT_TRANSACTIONAL</dt>
+            <dd>When the function raises, no sink method of a non-audit port was called and every non-audit model port's state is unchanged.</dd>
+          </div>
+          <div class="check-row">
+            <dt>V_TIMEOUT</dt>
+            <dd>Each call finishes within the configured time budget.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 5. Works with your agent -->
+    <section class="section" id="agents">
+      <div class="container">
+        <h2>Works with your agent</h2>
+
+        <div class="setup-grid">
+          <div>
+            <p class="section-lead" style="margin-bottom:1rem;">
+              <code>writ init</code> sets up <code>writ.toml</code>, <code>contracts/</code>, <code>.gitattributes</code> (<code>*.writ text eol=lf</code>), and agent integrations without overwriting existing project files. Pass <code>--agent claude</code>, <code>codex</code>, or <code>both</code>.
+            </p>
+            <p>
+              After initializing, have your agent draft a contract in <code>contracts/</code>, approve and sign it yourself with <code>writ seal</code>, and let the agent iterate against <code>writ verify</code> until green.
+            </p>
+          </div>
+
+          <div class="code-frame">
+            <div class="code-bar">
+              <span class="code-bar-title">3-line setup</span>
+              <button type="button" class="copy-btn" data-copy-target="setup-commands">Copy</button>
+            </div>
+            <pre><code id="setup-commands" class="lang-cli">writ init --agent claude
+writ seal
+writ verify</code></pre>
+            <div class="code-caption">
+              For Codex, run <code>writ init --agent codex</code> then register MCP once: <code>codex mcp add writ -- writ mcp</code>.
+            </div>
+          </div>
+        </div>
+
+        <div class="agent-grid">
+          <div class="agent-item">
+            <h3>Claude Code plugin</h3>
+            <p>
+              Bundles the <code>writ</code> skill (plan-mode contract drafting plus verify loop), a <code>PreToolUse</code> guard hook denying edits to sealed contracts, <code>writ.lock</code>, <code>.writ/</code>, and <code>writ seal</code>, a <code>Stop</code> hook that keeps the agent from finishing while <code>writ verify</code> fails, and <code>.mcp.json</code>.
+            </p>
+          </div>
+          <div class="agent-item">
+            <h3>Codex</h3>
+            <p>
+              Appends contract rules to <code>AGENTS.md</code>, copies <code>docs/grammar-card.md</code>, and exposes verification over <code>writ mcp</code>. Because this integration does not install tool-call hooks, enforcement rests on the SSH seal and CI.
+            </p>
+          </div>
+          <div class="agent-item">
+            <h3>Any MCP client</h3>
+            <p>
+              <code>writ mcp</code> speaks newline-delimited JSON-RPC 2.0 on stdio with six read-and-verify tools: <code>writ_check</code>, <code>writ_verify</code>, <code>writ_lint</code>, <code>writ_status</code>, <code>writ_explain</code>, and <code>writ_grammar</code>. It exposes no tool for sealing, answering gaps, or editing contracts.
+            </p>
+          </div>
+          <div class="agent-item">
+            <h3>GitHub Action</h3>
+            <p>
+              Runs <code>writ verify --ci</code> on <code>pull_request</code> with a fresh seed inside a sandbox, loads <code>.writ/allowed_signers</code> from the base branch so a pull request cannot approve its own key, and writes the contract diff and per-function results to the job summary.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Trust, honestly -->
+    <section class="section" id="trust">
+      <div class="container">
+        <h2>Trust, honestly</h2>
+        <p class="section-lead">
+          The pitch is <strong>"can't silently break"</strong>, not "can't break". On a developer machine the coding agent shares your OS account, so local hooks and checks are advice. CI — running a fresh checkout with base-branch <code>allowed_signers</code>, <code>CODEOWNERS</code>, and branch protection — is the gate.
+        </p>
+
+        <div class="trust-grid">
+          <div class="trust-col">
+            <h3>What the seal proves</h3>
+            <ul class="plain-list">
+              <li>A key allowed for that principal in <code>allowed_signers</code> signed the exact list of <code>(module, path, SHA-256)</code> under the <code>writ-seal</code> namespace.</li>
+              <li>Every contract on disk — including its <code>bind</code> file paths — has those exact bytes, or verification reports <code>E_SEAL_CHANGED</code>, <code>E_SEAL_MISSING</code>, or <code>E_SEAL_UNSEALED</code>.</li>
+              <li>Signatures created for other namespaces (such as git commits) cannot be replayed as a seal, and reformatting <code>writ.lock</code> cannot hide a changed hash.</li>
+            </ul>
+          </div>
+
+          <div class="trust-col">
+            <h3>What it does not prove</h3>
+            <ul class="plain-list">
+              <li><strong>Human presence at signing:</strong> if the agent can reach your key or <code>SSH_AUTH_SOCK</code>, it can seal. Use a hardware security key (<code>ed25519-sk -O verify-required</code>), a passphrase-protected key, or per-signature confirmation.</li>
+              <li><strong>Contract completeness:</strong> approval of bytes is not proof of intent. <code>writ lint</code> and <code>writ gaps</code> catch weak or open specs, but nothing replaces reading the diff.</li>
+              <li><strong>Mathematical proof:</strong> bounded generated cases provide evidence, not proof; behavior generators rarely reach can still be wrong.</li>
+              <li><strong>Hostile code inside the runtime process:</strong> the OS sandbox blocks host files, network, and keys, but the implementation shares a process with the harness in v0.1; child-process isolation is open work.</li>
+              <li><strong>Files outside contracts:</strong> <code>writ.toml</code>, workflows, and dependency locks are not sealed in v0.1; protect them with <code>CODEOWNERS</code> and branch rules.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="trust-links">
+          <span>Full threat analysis and attack matrix:</span>
+          <a data-link="trust" href="#">docs/trust.md</a>
+          <a data-link="red_team" href="#">Red-team table (docs/trust.md)</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Why not ... -->
+    <section class="section" id="why-not">
+      <div class="container">
+        <h2>Why not …</h2>
+        <p class="section-lead">
+          Writ builds on existing property-based engines and fits beside broader specification tools. Each alternative solves a real part of the problem.
+        </p>
+
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col">Tool</th>
+                <th scope="col">What it does</th>
+                <th scope="col">What Writ adds</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Hypothesis / fast-check</td>
+                <td>Property-based testing libraries embedded in Python and TypeScript test suites (Writ uses both under the hood).</td>
+                <td>A short, human-readable contract separate from code, SSH-sealed approval an agent cannot quietly weaken, always-on effect and transactionality checks, and <code>writ gaps</code> questions.</td>
+              </tr>
+              <tr>
+                <td>icontract / deal</td>
+                <td>Design-by-contract decorators and runtime checks written directly inside Python source files.</td>
+                <td>Separates the sealed contract from the implementation file so edits to code cannot alter the spec, checks Python and TypeScript from one contract, adds recording effect ports, OS sandboxing, and gap interviews.</td>
+              </tr>
+              <tr>
+                <td>CrossHair</td>
+                <td>Symbolic execution with SMT solving (Z3) over Python type hints and contracts, finding counterexamples without random sampling when code is solver-tractable.</td>
+                <td>Deterministic property generation that works across ordinary Python and TypeScript libraries without solver limits, explicit effect ports, SSH-sealed human approval, and agent/CI hooks.</td>
+              </tr>
+              <tr>
+                <td>GitHub Spec Kit / Kiro specs</td>
+                <td>Structured Markdown specs, requirements, and task plans that guide coding agents across multi-file features.</td>
+                <td>An executable, deterministic referee at module boundaries instead of prose reviewed by another model, plus cryptographic sealing of approved behavior and concrete A/B gap questions.</td>
+              </tr>
+              <tr>
+                <td>Agent-first languages (Truss, Vercel Zero)</td>
+                <td>Purpose-built languages and frameworks designed for agents to author full applications in a cleaner new stack.</td>
+                <td>Keeps your existing Python and TypeScript codebases and runtimes, adding a small bound contract layer one module at a time rather than replacing the implementation language.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. FAQ -->
+    <section class="section" id="faq">
+      <div class="container">
+        <h2>FAQ</h2>
+        <div class="faq-list">
+          <article class="faq-item">
+            <h3>Do I have to learn a new language?</h3>
+            <p>
+              You read it; your agent writes it. Writ uses Python-like syntax with one canonical spelling per construct (<code>writ fmt</code>), and <code>writ render</code> prints a plain-English Markdown view of any contract for review.
+            </p>
+          </article>
+
+          <article class="faq-item">
+            <h3>Does it work on my existing code?</h3>
+            <p>
+              Yes. Contracts bind to existing Python (<code>.py</code>) and TypeScript (<code>.ts</code>) files by relative path, with an optional <code>camelcase</code> flag for TypeScript function and field names. You can adopt it on one critical module without restructuring the rest of a repository.
+            </p>
+          </article>
+
+          <article class="faq-item">
+            <h3>Is there an LLM in the loop?</h3>
+            <p>
+              Not in the referee. <code>writ check</code>, <code>writ verify</code>, <code>writ lint</code>, <code>writ gaps</code>, and <code>writ seal</code> are deterministic for a given seed and never call a language model. Your coding agent only drafts contracts and edits implementation code.
+            </p>
+          </article>
+
+          <article class="faq-item">
+            <h3>What doesn't v0.1 do?</h3>
+            <p>
+              No formal mathematical proofs (bounded generated inputs are evidence, not proof). No classes or stateful objects — contracts cover functions over records, enums, collections, and explicit effect ports. No implementation languages beyond Python and TypeScript (the native <code>.wr</code> track in the repository is outside v0.1). No recursive <code>def</code> helpers or <code>key=</code> arguments on <code>sorted</code>/<code>min</code>/<code>max</code>. No Windows CI sandbox (macOS <code>sandbox-exec</code> and Linux <code>bwrap</code> only), and no sealing of <code>writ.toml</code> or dependency lockfiles yet.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 9. Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>writ</strong> · <span data-meta="license">Apache-2.0</span> license · Deterministic contracts for coding agents.
+      </div>
+      <nav class="footer-links" aria-label="Project links">
+        <a data-link="github" href="#">GitHub</a>
+        <a data-link="docs" href="#">Documentation</a>
+        <a data-link="reference" href="#">Reference</a>
+        <a data-link="cli" href="#">CLI</a>
+        <a data-link="trust" href="#">Trust model</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="./main.js" defer></script>
+</body>
+</html>

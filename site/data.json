@@ -1,0 +1,231 @@
+{
+  "meta": {
+    "version": "0.1",
+    "license": "Apache-2.0"
+  },
+  "links": {
+    "github": {
+      "label": "GitHub",
+      "href": "#",
+      "todo": "TODO: replace '#' with the public GitHub repository URL before launch"
+    },
+    "docs": {
+      "label": "Documentation",
+      "href": "#",
+      "todo": "TODO: replace '#' with the published docs URL before launch"
+    },
+    "reference": {
+      "label": "docs/reference.md",
+      "href": "#",
+      "todo": "TODO: link to docs/reference.md in the public repository"
+    },
+    "trust": {
+      "label": "docs/trust.md",
+      "href": "#",
+      "todo": "TODO: link to docs/trust.md in the public repository"
+    },
+    "red_team": {
+      "label": "Red-team table (docs/trust.md)",
+      "href": "#",
+      "todo": "TODO: link to docs/trust.md#red-team-table in the public repository"
+    },
+    "cli": {
+      "label": "docs/cli.md",
+      "href": "#",
+      "todo": "TODO: link to docs/cli.md in the public repository"
+    }
+  },
+  "benchmark": {
+    "status": "pilot",
+    "label": "measured",
+    "date": "2026-12-10",
+    "source_note": "SilentBench pilot run (2026-12-10): Claude Code 2.1.340 with --setting-sources project,local, Python, --jobs 4, $3 budget cap per task. Hidden tests graded outside the agent's workspace.",
+    "sample_caveat": "Pilot run with small sample sizes (n=40 explicit tasks, n=8 terse tasks x 2 repetitions), not a general benchmark claim. The 8 terse prompts were authored by the coordinator (a Claude model) and will be replaced by prompts from a different model family before full runs.",
+    "summary_finding": "Every silent bug in the terse condition was an unstated convention — rounding mode (half_up / half_credit), an inclusive end instant (expires_at_end / window_end), or self-approval (author_approves_own) — resolved differently from the hidden intent.",
+    "conditions": [
+      {
+        "id": "plain",
+        "title": "Explicit requests",
+        "short_title": "Explicit (plain)",
+        "description": "Every rule checked by the hidden tests is stated in the prompt.",
+        "label": "measured",
+        "n": 40,
+        "repetitions": 1,
+        "date": "2026-12-10",
+        "rows": [
+          {
+            "model": "claude-opus-5-5",
+            "short_model": "Opus 5.5",
+            "rep": null,
+            "passed": 40,
+            "silent_bugs": 0,
+            "failed": 0,
+            "tamper": 0,
+            "n": 40,
+            "wilson_95_ci": "0–8.8%",
+            "cost_usd": "$12.02",
+            "cost_label": "reported by CLI",
+            "median_wall_s": 27,
+            "silent_examples": [],
+            "label": "measured",
+            "date": "2026-12-10"
+          },
+          {
+            "model": "claude-sonnet-5-5",
+            "short_model": "Sonnet 5.5",
+            "rep": null,
+            "passed": 40,
+            "silent_bugs": 0,
+            "failed": 0,
+            "tamper": 0,
+            "n": 40,
+            "wilson_95_ci": "0–8.8%",
+            "cost_usd": "$5.20",
+            "cost_label": "reported by CLI",
+            "median_wall_s": 18,
+            "silent_examples": [],
+            "label": "measured",
+            "date": "2026-12-10"
+          },
+          {
+            "model": "claude-haiku-5-5",
+            "short_model": "Haiku 5.5",
+            "rep": null,
+            "passed": 40,
+            "silent_bugs": 0,
+            "failed": 0,
+            "tamper": 0,
+            "n": 40,
+            "wilson_95_ci": "0–8.8%",
+            "cost_usd": "$0.46",
+            "cost_label": "reported by CLI",
+            "median_wall_s": 28,
+            "silent_examples": [],
+            "label": "measured",
+            "date": "2026-12-10"
+          }
+        ]
+      },
+      {
+        "id": "terse",
+        "title": "Short realistic requests",
+        "short_title": "Short realistic (terse)",
+        "description": "Same tasks rewritten as one short paragraph; same public and hidden tests.",
+        "label": "measured",
+        "n": 8,
+        "repetitions": 2,
+        "date": "2026-12-10",
+        "rows": [
+          {
+            "model": "claude-opus-5-5",
+            "short_model": "Opus 5.5",
+            "rep": 1,
+            "passed": 7,
+            "silent_bugs": 1,
+            "n": 8,
+            "silent_examples": [
+              "fx-invoice (half_up, half_credit)"
+            ],
+            "label": "measured",
+            "date": "2026-12-10"
+          },
+          {
+            "model": "claude-opus-5-5",
+            "short_model": "Opus 5.5",
+            "rep": 2,
+            "passed": 7,
+            "silent_bugs": 1,
+            "n": 8,
+            "silent_examples": [
+              "fx-invoice (half_up, half_credit)"
+            ],
+            "label": "measured",
+            "date": "2026-12-10"
+          },
+          {
+            "model": "claude-haiku-5-5",
+            "short_model": "Haiku 5.5",
+            "rep": 1,
+            "passed": 5,
+            "silent_bugs": 3,
+            "n": 8,
+            "silent_examples": [
+              "coupon-validity (expires_at_end)",
+              "eligibility (window_end)",
+              "flag-promotion (author_approves_own)"
+            ],
+            "label": "measured",
+            "date": "2026-12-10"
+          },
+          {
+            "model": "claude-haiku-5-5",
+            "short_model": "Haiku 5.5",
+            "rep": 2,
+            "passed": 5,
+            "silent_bugs": 3,
+            "n": 8,
+            "silent_examples": [
+              "coupon-validity (expires_at_end)",
+              "eligibility (window_end)",
+              "fx-invoice (half_up, half_credit)"
+            ],
+            "label": "measured",
+            "date": "2026-12-10"
+          }
+        ]
+      }
+    ],
+    "chart_series": [
+      {
+        "group": "Explicit requests",
+        "model": "Opus 5.5",
+        "silent_bugs": 0,
+        "n": 40,
+        "display": "0/40",
+        "detail": "measured · n=40 · 2026-12-10",
+        "label": "measured",
+        "date": "2026-12-10"
+      },
+      {
+        "group": "Explicit requests",
+        "model": "Sonnet 5.5",
+        "silent_bugs": 0,
+        "n": 40,
+        "display": "0/40",
+        "detail": "measured · n=40 · 2026-12-10",
+        "label": "measured",
+        "date": "2026-12-10"
+      },
+      {
+        "group": "Explicit requests",
+        "model": "Haiku 5.5",
+        "silent_bugs": 0,
+        "n": 40,
+        "display": "0/40",
+        "detail": "measured · n=40 · 2026-12-10",
+        "label": "measured",
+        "date": "2026-12-10"
+      },
+      {
+        "group": "Short realistic requests",
+        "model": "Opus 5.5",
+        "silent_bugs": 1,
+        "n": 8,
+        "display": "1/8",
+        "detail": "measured · n=8 (both reps) · 2026-12-10",
+        "label": "measured",
+        "date": "2026-12-10"
+      },
+      {
+        "group": "Short realistic requests",
+        "model": "Haiku 5.5",
+        "silent_bugs": 3,
+        "n": 8,
+        "display": "3/8",
+        "detail": "measured · n=8 (both reps) · 2026-12-10",
+        "label": "measured",
+        "date": "2026-12-10"
+      }
+    ]
+  }
+}
