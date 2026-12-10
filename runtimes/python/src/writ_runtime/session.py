@@ -316,8 +316,9 @@ class Session:
         best_score = -1
         for _ in range(HAPPY_TRIES):
             args, port_states = self._draw_once(spec, data)
+            pools = self.builder.snapshot_pools()
             if best is None:
-                best = (args, port_states)
+                best = (args, port_states, pools)
             held = self._holding(spec, whens, args, port_states)
             if target == 1:
                 if held:
@@ -326,10 +327,13 @@ class Session:
                 continue
             score = sum(1 for v in args.values() if not isinstance(v, (list, dict, set, str)) or len(v) > 0)
             if score > best_score:
-                best, best_score = (args, port_states), score
+                best, best_score = (args, port_states, pools), score
             if score == len(args):
                 break
-        return best
+        args, port_states, pools = best
+        # Values drawn later in the case (source returns) come from the chosen attempt's pools.
+        self.builder.restore_pools(pools)
+        return args, port_states
 
     def _target_strategy(self, n: int):
         strat = self._targets.get(n)

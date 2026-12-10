@@ -456,6 +456,20 @@ def test_impl_override_and_only(project):
     assert codes(r) == {"V_ENSURES"}
 
 
+def test_recursive_record_types(project):
+    p = project(
+        """
+        type Tree:
+            value: int
+            children: list[Tree]
+        fn count(t: Tree) -> int where it >= 1
+        """,
+        "def count(t):\n    return 1 + sum(count(c) for c in t['children'])\n",
+    )
+    f = only_fn(verify(p, cases=40))
+    assert f["violations"] == [] and f["cases"] > 0
+
+
 def test_imported_declarations_use_their_own_file(project):
     from writ_ir_builder import build_ir_from_file
 

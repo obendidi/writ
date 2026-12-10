@@ -105,9 +105,8 @@ class StrategyBuilder:
         self.conv = conv
         self.hints = hints or {}
         self._cache: dict[int, st.SearchStrategy] = {}
-        self.epoch = 0
         self._pools: dict[str, list] = {}
-        self._pool_strats: dict[str, st.SearchStrategy] = {}
+        self._pool_getters: dict = {}
         self._member_cache: dict = {}
 
     # ---- analysis ----------------------------------------------------------------------------
@@ -187,7 +186,14 @@ class StrategyBuilder:
         if env is None:
             s = self._cache.get(id(t))
             if s is None:
-                s = self._build(t, None)
+                if isinstance(t, (TRecord, TEnum)):
+                    # Recursive types (`children: list[Tree]`) refer back to this entry while it builds.
+                    built: dict = {}
+                    self._cache[id(t)] = st.deferred(lambda: built["s"])
+                    built["s"] = self._build(t, None)
+                    s = built["s"]
+                else:
+                    s = self._build(t, None)
                 self._cache[id(t)] = s
             return s
         return self._build(t, env)
@@ -230,25 +236,32 @@ class StrategyBuilder:
 
     def new_epoch(self):
         """Start a new input-drawing attempt: alias pools are drawn afresh on first use."""
-        self.epoch += 1
         self._pools.clear()
 
-    def _pool(self, alias: TAlias) -> st.SearchStrategy:
-        """Strategy returning the pool of 1-4 values of a named alias shared by every draw of that alias
-        within one input-drawing attempt (see `new_epoch`). Example values are candidates; pools usually
+    def snapshot_pools(self) -> dict:
+        return dict(self._pools)
+
+    def restore_pools(self, pools: dict):
+        self._pools.clear()
+        self._pools.update(pools)
+
+    def _pool(self, alias: TAlias):
+        """Accessor for the pool of 1-4 values of a named alias shared by every draw of that alias within
+        one input-drawing attempt (see `new_epoch`). Example values are candidates; pools usually
         hold at least two distinct values so that "same" and "different" both occur."""
         hints = [h for h in self.hints.get(alias.name, []) if self._safe_conforms(alias, h)]
         return self._pool_named(alias.name, self.fresh(alias), hints)
 
-    def _anon_pool(self, t: TPrim) -> st.SearchStrategy:
+    def _anon_pool(self, t: TPrim):
         """Unrefined `str` and `int` values share an anonymous pool per type, so a `str` parameter can
         hit the keys of a `map[str, ...]` even in contracts without named aliases."""
         return self._pool_named("~" + t.name, self._prim(t.name, _Bounds()), [])
 
-    def _pool_named(self, name: str, member: st.SearchStrategy, hints: list) -> st.SearchStrategy:
-        s = self._pool_strats.get(name)
-        if s is not None:
-            return s
+    def _pool_named(self, name: str, member: st.SearchStrategy, hints: list):
+        """`get(draw) -> list`: the current attempt's pool for `name`, drawn on first use."""
+        get = self._pool_getters.get(name)
+        if get is not None:
+            return get
         if hints:
             member = st.one_of(member, st.sampled_from(hints))
         lists = _mostly(
@@ -257,17 +270,15 @@ class StrategyBuilder:
         )
         pools = self._pools
 
-        @st.composite
-        def draw(d):
+        def get(draw):
             pool = pools.get(name)
             if pool is None:
-                pool = d(lists)
+                pool = draw(lists)
                 pools[name] = pool
             return pool
 
-        s = draw()
-        self._pool_strats[name] = s
-        return s
+        self._pool_getters[name] = get
+        return get
 
     def _members(self, pool: list, check: T | None, env) -> list:
         if check is None:
@@ -282,7 +293,7 @@ class StrategyBuilder:
         return members
 
     def _pool_info(self, t: T):
-        """(pool strategy, full type to check members against) when `t` is a (refined) alias or an
+        """(pool getter, full type to check members against) when `t` is a (refined) alias or an
         unrefined `str`/`int`."""
         if isinstance(t, TPrim) and t.name in ("str", "int"):
             return self._anon_pool(t), None
@@ -301,7 +312,7 @@ class StrategyBuilder:
 
         @st.composite
         def draw(d):
-            values = self._members(d(pool), check, env)
+            values = self._members(pool(d), check, env)
             if values and d(_DIGIT) < 9:
                 return values[d(_index(len(values)))]
             return d(fresh)
@@ -314,7 +325,7 @@ class StrategyBuilder:
 
         @st.composite
         def draw(d):
-            values = d(pool)
+            values = pool(d)
             if d(_COIN):
                 return values[d(_index(len(values)))]
             return d(fresh)
@@ -329,7 +340,7 @@ class StrategyBuilder:
 
         @st.composite
         def draw(d):
-            members = self._members(d(pool), check, None)
+            members = self._members(pool(d), check, None)
             keys = []
             for v in members:
                 if v not in keys and d(_DIGIT) < 9:

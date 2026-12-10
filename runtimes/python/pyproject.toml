@@ -16,3 +16,4 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
+filterwarnings = ["error::hypothesis.errors.HypothesisDeprecationWarning"]
