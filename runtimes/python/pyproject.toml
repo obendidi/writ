@@ -1,0 +1,18 @@
+[project]
+name = "writ-runtime"
+version = "0.1.0"
+description = "Python runtime for Writ: verifies implementations against sealed contracts"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["hypothesis==6.170.27"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["uv_build==0.13.9"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

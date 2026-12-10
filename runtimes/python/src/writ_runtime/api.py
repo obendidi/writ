@@ -1,0 +1,116 @@
+"""In-process API. `writ compile` generates pytest files that call `verify`; so does the CLI."""
+
+from __future__ import annotations
+
+import platform
+
+import hypothesis
+
+from . import __version__
+from .contract import Contract
+from .errors import RuntimeProblem
+from .loader import display_path, load_impl, resolve_impl_path
+
+
+def runtime_info() -> dict:
+    return {
+        "lang": "python",
+        "version": __version__,
+        "host": f"{platform.python_implementation()} {platform.python_version()}",
+        "engine": f"hypothesis {hypothesis.__version__}",
+    }
+
+
+def _base_report(command: str, ir: dict, seed: int) -> dict:
+    return {
+        "runtime": runtime_info(),
+        "contract": ir.get("module"),
+        "command": command,
+        "seed": seed,
+        "functions": [],
+        "laws": [],
+        "errors": [],
+        "lint": None,
+        "gaps": None,
+    }
+
+
+class Prepared:
+    """A contract plus its loaded implementation (or the problem that prevented loading it)."""
+
+    def __init__(self, ir: dict, root: str, impl: str | None, require_impl: bool = True):
+        self.contract = Contract(ir, root)
+        self.module = None
+        self.path = None
+        self.display = None
+        self.problem: RuntimeProblem | None = None
+        bind = self.contract.python_bind()
+        path = impl or (bind["path"] if bind else None)
+        if path is None:
+            if require_impl:
+                self.problem = RuntimeProblem("E_IMPORT", "the contract has no `bind python` line and no --impl was given")
+            return
+        self.path = resolve_impl_path(self.contract.root, path)
+        self.display = display_path(self.contract.root, self.path)
+        try:
+            self.module = load_impl(self.contract.root, path).module
+        except RuntimeProblem as p:
+            self.problem = p
+
+
+def _selected(names: list[str], only: list[str] | None) -> list[str]:
+    if not only:
+        return names
+    return [n for n in names if n in only]
+
+
+def verify(
+    ir: dict,
+    root: str,
+    impl: str | None = None,
+    seed: int = 0,
+    cases: int = 200,
+    timeout_ms: int = 1000,
+    only: list[str] | None = None,
+) -> dict:
+    """Verify the implementation bound by `ir` (or `impl`) and return the report (runtime protocol §3)."""
+    from .session import Session
+
+    report = _base_report("verify", ir, seed)
+    try:
+        prep = Prepared(ir, root, impl)
+    except RuntimeProblem as p:
+        report["errors"].append({"code": p.code, "message": p.message, "detail": p.detail})
+        return report
+    c = prep.contract
+    fns = _selected(c.local_fns(), only)
+    laws = _selected(c.law_names(), only)
+    if prep.problem is not None:
+        report["errors"].append({"code": prep.problem.code, "message": prep.problem.message, "detail": prep.problem.detail})
+        for name in fns:
+            report["functions"].append(
+                {
+                    "name": name,
+                    "bound_to": f"{prep.display}:{c.impl_name(name)}" if prep.display else c.impl_name(name),
+                    "status": "error",
+                    "cases": 0,
+                    "discarded": 0,
+                    "duration_ms": 0,
+                    "violations": [],
+                    "warnings": [],
+                }
+            )
+        for name in laws:
+            report["laws"].append(
+                {"name": name, "status": "error", "cases": 0, "discarded": 0, "violations": [], "warnings": []}
+            )
+        return report
+    session = Session(
+        c, module=prep.module, impl_display=prep.display, impl_path=prep.path, seed=seed, cases=cases, timeout_ms=timeout_ms
+    )
+    for name in fns:
+        report["functions"].append(session.verify_fn(name))
+    for name in laws:
+        report["laws"].append(session.verify_law(name))
+    report["errors"] = session.errors
+    return report

@@ -1,0 +1,911 @@
+"""Verifying one contract against one implementation: cases, checks, examples, laws, shrinking."""
+
+from __future__ import annotations
+
+from hypothesis import reject
+from hypothesis import strategies as st
+
+from . import engine
+from .convert import Converter
+from .errors import EvalError, ImplSignal, RuntimeProblem
+from .evaluator import CMP_SYMBOLS, EvalContext, NO_CALLS, names_in, unparse
+from .ports import ReplayResponder, Responder, ScriptResponder, ZeroResponder, initial_state
+from .render import render
+from .runner import Outcome, Runner, Unconvertible
+from .strategies import StrategyBuilder, collect_hints
+from .trace import Tracer
+from .types import zero_value
+from .values import PortSetup
+
+CODE_ORDER = [
+    "V_REQUIRES_UNSATISFIABLE",
+    "V_CRASH",
+    "V_UNDECLARED_RAISE",
+    "V_SHAPE",
+    "V_RAISE_EXPECTED",
+    "V_RAISE_UNEXPECTED",
+    "V_ENSURES",
+    "V_ON_RAISE",
+    "V_EXAMPLE",
+    "V_LAW",
+    "V_INPUT_MUTATED",
+    "V_NOT_TRANSACTIONAL",
+    "V_EFFECT_UNDECLARED",
+    "V_AMBIENT",
+    "V_NONDETERMINISTIC",
+    "V_TIMEOUT",
+]
+NO_SHRINK = {"V_TIMEOUT", "V_NONDETERMINISTIC", "V_REQUIRES_UNSATISFIABLE"}
+RESTRICTIVE = 0.05
+HAPPY_TRIES = 20
+
+FAILED = object()
+
+
+class Case:
+    """One generated (or example) call and what happened."""
+
+    __slots__ = ("spec", "args", "port_states", "outcome", "text")
+
+    def __init__(self, spec, args, port_states, outcome, text=None):
+        self.spec = spec
+        self.args = args
+        self.port_states = port_states
+        self.outcome = outcome
+        self.text = text
+
+
+class Violation:
+    __slots__ = ("code", "clause", "message", "detail", "case", "trace")
+
+    def __init__(self, code, clause, message, detail, case):
+        self.code = code
+        self.clause = clause
+        self.message = message
+        self.detail = detail
+        self.case = case
+        self.trace = []
+
+
+class GenResponder(Responder):
+    """Source returns drawn from Hypothesis per call (refinements may use `prev`)."""
+
+    def __init__(self, builder: StrategyBuilder, data):
+        self.builder = builder
+        self.data = data
+
+    def respond(self, port, method, ret_type, prev):
+        if _dynamic(ret_type):
+            s = self.builder.strategy(ret_type, {"prev": prev})
+        else:
+            s = self.builder.strategy(ret_type)
+        return self.data.draw(s)
+
+
+def _dynamic(t) -> bool:
+    from .types import TRefined
+
+    while True:
+        if isinstance(t, TRefined):
+            if t.dynamic:
+                return True
+            t = t.base
+        else:
+            return False
+
+
+class CallContext(EvalContext):
+    """Calls to contract functions inside contract expressions run the implementation.
+
+    mode `zero`: port fakes return zero values (calls inside `ensures`).
+    mode `example`: port fakes take scripts and state from port constructors (examples).
+    mode `law`: source returns and unset model state are generated (laws).
+    """
+
+    def __init__(self, session: "Session", mode: str, data=None):
+        self.s = session
+        self.mode = mode
+        self.data = data
+        self.outcomes: list[Outcome] = []
+        self.cases: list[Case] = []
+
+    def call_fn(self, name, args, kwargs):
+        s = self.s
+        spec = s.c.fn(name)
+        impl = s.impl_for(name)
+        if impl is None:
+            raise RuntimeProblem("E_MISSING_FN", f"{s.impl_label(name)} is not defined")
+        values = {}
+        setups = {}
+        vparams = spec.value_params
+        if len(args) > len(vparams):
+            raise EvalError(0, f"{name}() takes {len(vparams)} positional arguments, got {len(args)}")
+        for p, v in zip(vparams, args):
+            values[p.name] = v
+        by_name = {p.name: p for p in spec.params}
+        for k, v in kwargs.items():
+            p = by_name.get(k)
+            if p is None:
+                raise EvalError(0, f"{name}() has no parameter {k}")
+            if p.is_port:
+                if not isinstance(v, PortSetup):
+                    raise EvalError(0, f"port argument {k} must be a port constructor")
+                setups[k] = v
+            else:
+                values[k] = v
+        missing = [p.name for p in vparams if p.name not in values]
+        if missing:
+            raise EvalError(0, f"{name}() is missing argument(s) {', '.join(missing)}")
+        port_states = {}
+        scripts = {}
+        for p in spec.port_params:
+            decl = s.c.ports[p.port]
+            state_names = {x["name"]["name"] for x in decl.get("state", [])}
+            setup = setups.get(p.name)
+            overrides = {k: v for k, v in (setup.values.items() if setup else []) if k in state_names}
+            generated = None
+            if self.mode == "law" and self.data is not None:
+                generated = {}
+                for sv in decl.get("state", []):
+                    sname = sv["name"]["name"]
+                    if sv.get("init") is None and sname not in overrides:
+                        generated[sname] = self.data.draw(s.builder.strategy(s.c.type_of(sv["ty"])))
+            port_states[p.name] = initial_state(s.c, p.port, overrides, generated)
+            if setup:
+                for k, v in setup.values.items():
+                    if k not in state_names:
+                        scripts[(p.name, k)] = list(v) if isinstance(v, (list, tuple)) else [v]
+        if self.mode == "law" and self.data is not None:
+            responder = GenResponder(s.builder, self.data)
+        elif scripts:
+            responder = ScriptResponder(scripts)
+        else:
+            responder = ZeroResponder()
+        o = s.runner.run(spec, impl, values, port_states, responder)
+        self.outcomes.append(o)
+        self.cases.append(Case(spec, values, port_states, o))
+        if o.kind == "return" and o.shape_error is None:
+            return o.value
+        raise ImplSignal(o)
+
+
+class Session:
+    def __init__(self, contract, module=None, impl_display: str | None = None, impl_path: str | None = None,
+                 seed: int = 0, cases: int = 200, timeout_ms: int = 1000, impls: dict | None = None):
+        self.c = contract
+        self.conv = Converter(contract)
+        self.runner = Runner(contract, self.conv, timeout_ms / 1000.0)
+        self.seed = seed
+        self.cases = cases
+        self.timeout_ms = timeout_ms
+        self.module = module
+        self.impls = impls or {}
+        self.impl_display = impl_display
+        self.impl_path = impl_path
+        self.errors: list[dict] = []
+        self._error_keys: set = set()
+        self.alias_hints: dict[str, list] = {}
+        self.param_hints: dict[tuple[str, str], list] = {}
+        self._collect_hints()
+        self.builder = StrategyBuilder(contract, self.conv, self.alias_hints)
+        self._param_strats: dict = {}
+        self._whens: dict = {}
+        self._targets: dict = {}
+
+    # ---- implementation lookup ---------------------------------------------------------------
+
+    def impl_for(self, name: str):
+        if name in self.impls:
+            return self.impls[name]
+        if self.module is None:
+            return None
+        f = getattr(self.module, self.c.impl_name(name), None)
+        return f if callable(f) else None
+
+    def impl_label(self, name: str) -> str:
+        return f"{self.impl_display}:{self.c.impl_name(name)}" if self.impl_display else self.c.impl_name(name)
+
+    # ---- errors ------------------------------------------------------------------------------
+
+    def record_eval_error(self, e: EvalError):
+        key = ("E_EVAL", e.line, e.message)
+        if key in self._error_keys:
+            return
+        self._error_keys.add(key)
+        self.errors.append(
+            {"code": "E_EVAL", "message": f"contract line {e.line} failed to evaluate: {e.message}", "detail": e.text or "", "line": e.line}
+        )
+
+    def record_problem(self, p: RuntimeProblem):
+        key = (p.code, p.message)
+        if key in self._error_keys:
+            return
+        self._error_keys.add(key)
+        self.errors.append({"code": p.code, "message": p.message, "detail": p.detail})
+
+    # ---- hints -------------------------------------------------------------------------------
+
+    def _collect_hints(self):
+        c = self.c
+        for fname in c.fns:
+            try:
+                spec = c.fn(fname)
+            except EvalError:
+                continue
+            for ex in spec.decl.get("examples", []):
+                for call in _calls_in(ex["expr"]):
+                    callee = call["func"]["name"]
+                    if callee not in c.fns:
+                        continue
+                    target = c.fn(callee)
+                    pos = [a for a in call["args"] if a.get("name") is None]
+                    kws = {a["name"]["name"]: a for a in call["args"] if a.get("name") is not None}
+                    pairs = list(zip(target.value_params, pos))
+                    by_name = {p.name: p for p in target.params}
+                    for k, a in kws.items():
+                        if k in by_name:
+                            pairs.append((by_name[k], a))
+                    for p, a in pairs:
+                        try:
+                            v = c.compiler.compile(a["value"], frozenset())({"@ctx": NO_CALLS})
+                        except Exception:  # noqa: BLE001 - hints are best effort
+                            continue
+                        if p.is_port:
+                            if isinstance(v, PortSetup):
+                                for sv in c.ports[p.port].get("state", []):
+                                    sname = sv["name"]["name"]
+                                    if sname in v.values:
+                                        collect_hints(c.type_of(sv["ty"]), v.values[sname], self.alias_hints)
+                            continue
+                        lst = self.param_hints.setdefault((callee, p.name), [])
+                        if v not in lst:
+                            lst.append(v)
+                        collect_hints(p.type, v, self.alias_hints)
+
+    # ---- generation --------------------------------------------------------------------------
+
+    def param_strategy(self, spec, p):
+        key = (spec.name, p.name)
+        s = self._param_strats.get(key)
+        if s is None:
+            s = self.builder.strategy(p.type)
+            hints = []
+            for h in self.param_hints.get(key, []):
+                try:
+                    if self.conv.conforms(p.type, h):
+                        hints.append(h)
+                except EvalError:
+                    pass
+            if hints:
+                s = _with_hints(s, hints)
+            self._param_strats[key] = s
+        return s
+
+    def pre_call_whens(self, spec) -> list:
+        """`raises ... when` conditions that depend only on the arguments (no port views, no calls)."""
+        out = self._whens.get(spec.name)
+        if out is None:
+            blocked = {p.name for p in spec.port_params} | set(self.c.fns) | {"result", "error"}
+            out = [cl for cl in spec.raises if cl.fn is not None and not (names_in(cl.ir) & blocked)]
+            self._whens[spec.name] = out
+        return out
+
+    def draw_inputs(self, spec, data):
+        """Draw arguments and initial port state.
+
+        For functions with argument-only `raises ... when` conditions, generation is stratified over the
+        regions those conditions carve out: a case either draws freely, or targets "no condition holds"
+        (so `ensures` is exercised), or targets one specific condition, retrying a bounded number of
+        times. Among candidates in the target region, inputs with non-empty collection arguments win:
+        an empty batch satisfies most regions trivially and exercises nothing."""
+        whens = self.pre_call_whens(spec)
+        if not whens:
+            return self._draw_once(spec, data)
+        target = data.draw(self._target_strategy(len(whens)))
+        if target == 0:
+            return self._draw_once(spec, data)
+        best = None
+        best_score = -1
+        for _ in range(HAPPY_TRIES):
+            args, port_states = self._draw_once(spec, data)
+            if best is None:
+                best = (args, port_states)
+            held = self._holding(spec, whens, args, port_states)
+            if target == 1:
+                if held:
+                    continue
+            elif whens[target - 2] not in held:
+                continue
+            score = sum(1 for v in args.values() if not isinstance(v, (list, dict, set, str)) or len(v) > 0)
+            if score > best_score:
+                best, best_score = (args, port_states), score
+            if score == len(args):
+                break
+        return best
+
+    def _target_strategy(self, n: int):
+        strat = self._targets.get(n)
+        if strat is None:
+            strat = self._targets[n] = st.integers(0, n + 1)
+        return strat
+
+    def _holding(self, spec, whens, args, port_states) -> list:
+        env = self.pre_env(spec, args, port_states)
+        out = []
+        for cl in whens:
+            try:
+                if cl.eval(env):
+                    out.append(cl)
+            except Exception:  # noqa: BLE001 - evaluation errors surface when the case runs
+                out.append(cl)
+        return out
+
+    def _draw_once(self, spec, data):
+        self.builder.new_epoch()
+        args = {p.name: data.draw(self.param_strategy(spec, p)) for p in spec.value_params}
+        port_states = {}
+        for p in spec.port_params:
+            gen = {}
+            for sv in self.c.ports[p.port].get("state", []):
+                if sv.get("init") is None:
+                    gen[sv["name"]["name"]] = data.draw(self.builder.strategy(self.c.type_of(sv["ty"])))
+            port_states[p.name] = initial_state(self.c, p.port, None, gen)
+        return args, port_states
+
+    def pre_env(self, spec, args, port_states) -> dict:
+        env = dict(args)
+        for p in spec.port_params:
+            env[p.name] = _pre_view(self, spec, p, port_states)
+        env["@ctx"] = CallContext(self, "zero")
+        return env
+
+    def requires_hold(self, spec, args, port_states) -> bool:
+        if not spec.requires:
+            return True
+        env = self.pre_env(spec, args, port_states)
+        for cl in spec.requires:
+            r = self.eval_clause(cl, env)
+            if r is FAILED or not r:
+                return False
+        return True
+
+    # ---- evaluation --------------------------------------------------------------------------
+
+    def eval_clause(self, cl, env):
+        try:
+            return cl.eval(env)
+        except EvalError as e:
+            self.record_eval_error(e)
+            return FAILED
+        except ImplSignal as sig:
+            o = sig.outcome
+            self.record_eval_error(
+                EvalError(cl.line, f"a call inside this line did not return normally ({o.raised_text() or o.kind})", cl.text)
+            )
+            return FAILED
+        except RuntimeProblem as p:
+            self.record_problem(p)
+            return FAILED
+
+    def post_env(self, spec, args, port_states, o: Outcome) -> dict:
+        env = {}
+        for p in spec.value_params:
+            env[p.name] = o.args_after.get(p.name, args[p.name]) if p.mutable else args[p.name]
+        old = {}
+        for p in spec.value_params:
+            old[p.name] = args[p.name]
+        for p in spec.port_params:
+            port = o.ports[p.name]
+            env[p.name] = port.view()
+            old[p.name] = port.old_view()
+        env["@old"] = old
+        env["@ctx"] = CallContext(self, "zero")
+        return env
+
+    def explain(self, ir: dict, env: dict):
+        """Evaluated sides of a failed comparison (for chains, the failing pair)."""
+        try:
+            return self._explain(ir, env)
+        except Exception:  # noqa: BLE001 - detail is best effort
+            return None
+
+    def _explain(self, e: dict, env: dict):
+        scope = frozenset(k for k in env if not k.startswith("@"))
+        comp = self.c.compiler
+        k = e["e"]
+        if k == "compare":
+            items = [e["first"]] + [x for _, x in e["rest"]]
+            ops = [op for op, _ in e["rest"]]
+            vals = [comp.compile(items[0], scope)(env)]
+            from .evaluator import _CMPOPS
+
+            for i, op in enumerate(ops):
+                vals.append(comp.compile(items[i + 1], scope)(env))
+                if not _CMPOPS[op](vals[i], vals[i + 1]):
+                    return {"left": render(vals[i]), "right": render(vals[i + 1]), "op": CMP_SYMBOLS[op]}
+            return None
+        if k == "binary" and e["op"] == "and":
+            if not comp.compile(e["left"], scope)(env):
+                return self._explain(e["left"], env)
+            return self._explain(e["right"], env)
+        if k == "binary" and e["op"] == "implies":
+            return self._explain(e["right"], env)
+        if k == "unary" and e["op"] == "not" and e["operand"]["e"] == "is":
+            return {"left": render(comp.compile(e["operand"]["operand"], scope)(env)), "right": "not " + e["operand"]["variant"]["name"]}
+        if k == "is":
+            return {"left": render(comp.compile(e["operand"], scope)(env)), "right": e["variant"]["name"]}
+        return None
+
+    # ---- one case ----------------------------------------------------------------------------
+
+    def run_case(self, spec, impl, args, port_states, responder, rerun=True, tracer=None):
+        o = self.runner.run(spec, impl, args, port_states, responder, tracer)
+        case = Case(spec, args, port_states, o)
+        vs = self.check(case)
+        if rerun and o.kind in ("return", "raise", "crash", "undeclared") and not o.ambient:
+            recorded = {}
+            for port in o.ports.values():
+                recorded.update(port.recorded_returns())
+            o2 = self.runner.run(spec, impl, args, port_states, ReplayResponder(recorded, ZeroResponder()))
+            if o2.kind != "timeout" and o2.signature() != o.signature():
+                vs.append(
+                    Violation(
+                        "V_NONDETERMINISTIC",
+                        None,
+                        "the same inputs and port responses gave different behavior on a second run",
+                        {"left": _behavior(o), "right": _behavior(o2)},
+                        case,
+                    )
+                )
+        return o, vs
+
+    def check(self, case: Case) -> list[Violation]:
+        spec, args, ps, o = case.spec, case.args, case.port_states, case.outcome
+        vs: list[Violation] = []
+
+        def add(code, message, clause=None, detail=None):
+            vs.append(Violation(code, clause, message, detail, case))
+
+        if o.ambient:
+            add("V_AMBIENT", "the implementation touched ambient state: " + "; ".join(o.ambient))
+        if o.kind == "timeout":
+            add("V_TIMEOUT", f"the call did not finish within {self.timeout_ms} ms")
+            return vs
+        if o.kind == "fault":
+            self.record_eval_error(o.fault)
+            return vs
+        for pname, port in o.ports.items():
+            if port.undeclared_calls:
+                add("V_EFFECT_UNDECLARED", f"called port {pname}, which is not listed in `effects:`")
+                break
+        if o.kind == "misuse":
+            add("V_SHAPE", o.misuse)
+            return vs
+        if o.kind == "crash":
+            if not (o.ambient and o.exc_type == "PermissionError"):
+                add("V_CRASH", f"raised {o.exc_type}" + (f": {o.exc_msg}" if o.exc_msg else ""))
+            return vs
+        if o.kind == "undeclared":
+            add("V_UNDECLARED_RAISE", f"raised an error with code {o.code!r}, which is not declared in `raises:`")
+            return vs
+        for p in spec.value_params:
+            if p.mutable and isinstance(o.args_after.get(p.name), Unconvertible):
+                add("V_SHAPE", f"mut argument {p.name} no longer matches its type: {o.args_after[p.name].message}")
+                return vs
+
+        env = self.post_env(spec, args, ps, o)
+        holding = []
+        for cl in spec.raises:
+            if cl.fn is not None:
+                r = self.eval_clause(cl, env)
+                if r is not FAILED and r:
+                    holding.append(cl)
+
+        if o.kind == "raise":
+            v = o.variant.variant
+            if o.shape_error:
+                add("V_SHAPE", f"raised error does not match its declared fields: {o.shape_error}")
+            held = {cl.variant for cl in holding}
+            if holding and v not in held:
+                cl = holding[0]
+                add("V_RAISE_EXPECTED", f"raised {v}, but `{cl.text}` holds, so it must raise {cl.variant}", cl)
+            elif not holding:
+                own = next((cl for cl in spec.raises if cl.variant == v), None)
+                if own is not None and own.fn is not None:
+                    add("V_RAISE_UNEXPECTED", f"raised {v}, but its condition `{own.text}` does not hold", own)
+            env["error"] = o.variant
+            for cl in spec.on_raise:
+                r = self.eval_clause(cl, env)
+                if r is not FAILED and not r:
+                    add("V_ON_RAISE", f"`on raise` condition does not hold after raising {v}", cl, self.explain(cl.ir, env))
+                    break
+            for pname, port in o.ports.items():
+                if port.audit:
+                    continue
+                if port.sink_calls:
+                    add("V_NOT_TRANSACTIONAL", f"raised {v} after calling sink methods of {pname}")
+                    break
+                if port.state_changed():
+                    changed = [k for k in port.state if port.state[k] != port.initial_state.get(k)]
+                    add("V_NOT_TRANSACTIONAL", f"raised {v} after changing {', '.join(f'{pname}.{k}' for k in changed)}")
+                    break
+            if o.mutated:
+                add("V_INPUT_MUTATED", "modified argument(s) " + ", ".join(o.mutated) + " (not declared `mut`)")
+            return vs
+
+        if o.shape_error:
+            add("V_SHAPE", f"result does not match the declared type: {o.shape_error}")
+        if holding:
+            cl = holding[0]
+            add("V_RAISE_EXPECTED", f"returned normally, but `{cl.text}` holds, so it must raise {cl.variant}", cl)
+        elif o.shape_error is None:
+            env["result"] = o.value
+            for cl in spec.ensures:
+                r = self.eval_clause(cl, env)
+                if r is not FAILED and not r:
+                    add("V_ENSURES", "postcondition does not hold", cl, self.explain(cl.ir, env))
+                    break
+        if o.mutated:
+            add("V_INPUT_MUTATED", "modified argument(s) " + ", ".join(o.mutated) + " (not declared `mut`)")
+        return vs
+
+    # ---- functions ---------------------------------------------------------------------------
+
+    def check_examples(self, spec) -> list[Violation]:
+        out = []
+        seen = set()
+        for cl in spec.examples:
+            ctx = CallContext(self, "example")
+            env = {"@ctx": ctx}
+            problem = None
+            detail = None
+            try:
+                try:
+                    v = cl.eval(env)
+                    if cl.variant:
+                        problem = f"expected {cl.variant} to be raised, but the call returned {render(v)}"
+                    elif not v:
+                        problem = "example does not hold"
+                        detail = self.explain(cl.ir["expr"], {"@ctx": CallContext(self, "example")})
+                except ImplSignal as sig:
+                    o = sig.outcome
+                    if cl.variant and o.kind == "raise" and o.variant is not None and o.variant.variant == cl.variant:
+                        problem = None
+                    elif o.kind == "raise":
+                        problem = (
+                            f"expected {cl.variant}, but the call raised {render(o.variant)}"
+                            if cl.variant
+                            else f"the call raised {render(o.variant)}"
+                        )
+                    else:
+                        what = o.raised_text() or o.kind
+                        if o.kind == "return":
+                            what = f"returned a value of the wrong shape ({o.shape_error})"
+                        problem = f"the call did not return normally: {what}"
+            except EvalError as e:
+                self.record_eval_error(e)
+                continue
+            except RuntimeProblem as p:
+                self.record_problem(p)
+                continue
+            if problem and "V_EXAMPLE" not in seen:
+                seen.add("V_EXAMPLE")
+                case = ctx.cases[-1] if ctx.cases else Case(spec, {}, {}, None)
+                case.text = cl.text
+                out.append(Violation("V_EXAMPLE", cl, problem, detail, case))
+        return out
+
+    def verify_fn(self, name: str) -> dict:
+        from .ambient import monotonic
+
+        t0 = monotonic()
+        spec = self.c.fn(name)
+        entry = {
+            "name": name,
+            "bound_to": self.impl_label(name),
+            "status": "pass",
+            "cases": 0,
+            "discarded": 0,
+            "duration_ms": 0,
+            "violations": [],
+            "warnings": [],
+        }
+        impl = self.impl_for(name)
+        if impl is None:
+            entry["status"] = "error"
+            self.record_problem(RuntimeProblem("E_MISSING_FN", f"{self.impl_label(name)} is not defined"))
+            return entry
+        errors_before = len(self.errors)
+        found: dict[str, Violation] = {}
+        for v in self.check_examples(spec):
+            found.setdefault(v.code, v)
+        stats, firsts = self.explore(spec, impl)
+        entry["cases"] = stats["accepted"]
+        entry["discarded"] = stats["rejected"]
+        tried = stats["accepted"] + stats["rejected"]
+        if spec.requires and tried and stats["accepted"] / tried < RESTRICTIVE:
+            entry["warnings"].append(
+                {
+                    "code": "W_REQUIRES_RESTRICTIVE",
+                    "message": f"only {100 * stats['accepted'] / tried:.0f}% of generated inputs satisfy `requires`",
+                }
+            )
+        for code in sorted(firsts, key=_code_rank):
+            if code in found:
+                continue
+            final = None
+            if code not in NO_SHRINK:
+                final = self.shrink(spec, impl, code)
+            found[code] = final or firsts[code]
+        violations = [found[c] for c in sorted(found, key=_code_rank)]
+        for v in violations:
+            self.attach_trace(v, impl)
+        entry["violations"] = [self.violation_json(v) for v in violations]
+        if violations:
+            entry["status"] = "fail"
+        elif len(self.errors) > errors_before:
+            entry["status"] = "error"
+        entry["duration_ms"] = int((monotonic() - t0) * 1000)
+        return entry
+
+    def explore(self, spec, impl):
+        stats = {"accepted": 0, "rejected": 0}
+        firsts: dict[str, Violation] = {}
+
+        def body(data):
+            args, ps = self.draw_inputs(spec, data)
+            if not self.requires_hold(spec, args, ps):
+                stats["rejected"] += 1
+                reject()
+            _o, vs = self.run_case(spec, impl, args, ps, GenResponder(self.builder, data))
+            stats["accepted"] += 1
+            for v in vs:
+                firsts.setdefault(v.code, v)
+
+        try:
+            engine.run(body, self.cases, self.seed, shrink=False)
+        except engine.Unsatisfied:
+            pass
+        if stats["accepted"] == 0 and spec.requires:
+            firsts["V_REQUIRES_UNSATISFIABLE"] = Violation(
+                "V_REQUIRES_UNSATISFIABLE",
+                spec.requires[0],
+                f"no generated input satisfied `requires` ({stats['rejected']} tried)",
+                None,
+                Case(spec, {}, {}, None, text=f"{spec.name}(...)"),
+            )
+        return stats, firsts
+
+    def shrink(self, spec, impl, code: str):
+        def body(data):
+            args, ps = self.draw_inputs(spec, data)
+            if not self.requires_hold(spec, args, ps):
+                reject()
+            _o, vs = self.run_case(spec, impl, args, ps, GenResponder(self.builder, data))
+            for v in vs:
+                if v.code == code:
+                    raise engine.Found(v)
+
+        try:
+            return engine.run(body, self.cases, self.seed, shrink=True)
+        except engine.Unsatisfied:
+            return None
+
+    def attach_trace(self, v: Violation, impl):
+        case = v.case
+        if case is None or case.outcome is None or not case.args and case.spec.value_params:
+            return
+        if not self.impl_path or v.code in ("V_TIMEOUT",):
+            return
+        recorded = {}
+        for port in case.outcome.ports.values():
+            recorded.update(port.recorded_returns())
+        tracer = Tracer(self.impl_path, self.impl_display or self.impl_path)
+        try:
+            self.runner.run(case.spec, impl, case.args, case.port_states, ReplayResponder(recorded, ZeroResponder()), tracer)
+        except Exception:  # noqa: BLE001 - a trace is best effort
+            return
+        v.trace = tracer.result()
+
+    # ---- laws --------------------------------------------------------------------------------
+
+    def verify_law(self, name: str) -> dict:
+        spec = self.c.law(name)
+        entry = {"name": name, "status": "pass", "cases": 0, "discarded": 0, "violations": [], "warnings": []}
+        missing = [f for f in spec.calls if self.impl_for(f) is None]
+        if missing:
+            entry["status"] = "error"
+            for f in missing:
+                self.record_problem(RuntimeProblem("E_MISSING_FN", f"{self.impl_label(f)} is not defined"))
+            return entry
+        errors_before = len(self.errors)
+        stats = {"accepted": 0, "rejected": 0, "raised": 0}
+        firsts: dict[str, Violation] = {}
+
+        def make_body(target: str | None):
+            def body(data):
+                self.builder.new_epoch()
+                env = {b.name: data.draw(self.builder.strategy(b.type)) for b in spec.binders}
+                bindings = dict(env)
+                ctx = CallContext(self, "law", data)
+                env["@ctx"] = ctx
+                for cl in spec.requires:
+                    r = self.eval_clause(cl, env)
+                    if r is FAILED or not r:
+                        if target is None:
+                            stats["rejected"] += 1
+                        reject()
+                vs = []
+                case = Case(None, bindings, {}, None, text=self.law_call(spec, bindings))
+
+                def add(code, message, detail=None):
+                    vs.append(Violation(code, spec.body, message, detail, case))
+
+                try:
+                    ok = spec.body.eval(env)
+                except ImplSignal as sig:
+                    o = sig.outcome
+                    case.outcome = o
+                    if o.kind == "raise" and not o.shape_error:
+                        if target is None:
+                            stats["raised"] += 1
+                        reject()
+                    ok = None
+                    if o.kind == "crash":
+                        add("V_CRASH", f"a call raised {o.exc_type}" + (f": {o.exc_msg}" if o.exc_msg else ""))
+                    elif o.kind == "undeclared":
+                        add("V_UNDECLARED_RAISE", f"a call raised an undeclared error code {o.code!r}")
+                    elif o.kind == "timeout":
+                        add("V_TIMEOUT", f"a call did not finish within {self.timeout_ms} ms")
+                    elif o.kind in ("misuse", "return", "raise"):
+                        add("V_SHAPE", o.misuse or o.shape_error or "wrong shape")
+                    elif o.kind == "fault":
+                        self.record_eval_error(o.fault)
+                except EvalError as e:
+                    self.record_eval_error(e)
+                    ok = None
+                except RuntimeProblem as p:
+                    self.record_problem(p)
+                    ok = None
+                if case.outcome is None and ctx.outcomes:
+                    case.outcome = ctx.outcomes[-1]
+                amb = [a for o in ctx.outcomes for a in o.ambient]
+                if amb:
+                    add("V_AMBIENT", "the implementation touched ambient state: " + "; ".join(dict.fromkeys(amb)))
+                if ok is not None and not ok:
+                    add("V_LAW", "law does not hold", self.explain(spec.body.ir, {**bindings, "@ctx": CallContext(self, "zero")}))
+                if target is None:
+                    stats["accepted"] += 1
+                    for v in vs:
+                        firsts.setdefault(v.code, v)
+                else:
+                    for v in vs:
+                        if v.code == target:
+                            raise engine.Found(v)
+
+            return body
+
+        try:
+            engine.run(make_body(None), self.cases, self.seed, shrink=False)
+        except engine.Unsatisfied:
+            pass
+        found = {}
+        for code in sorted(firsts, key=_code_rank):
+            final = None
+            if code not in NO_SHRINK:
+                try:
+                    final = engine.run(make_body(code), self.cases, self.seed, shrink=True)
+                except engine.Unsatisfied:
+                    final = None
+            found[code] = final or firsts[code]
+        entry["cases"] = stats["accepted"]
+        entry["discarded"] = stats["rejected"] + stats["raised"]
+        entry["violations"] = [self.violation_json(found[c]) for c in sorted(found, key=_code_rank)]
+        if entry["violations"]:
+            entry["status"] = "fail"
+        elif len(self.errors) > errors_before:
+            entry["status"] = "error"
+        if stats["accepted"] == 0 and (stats["rejected"] or stats["raised"]):
+            entry["warnings"].append(
+                {"code": "W_LAW_VACUOUS", "message": "every generated case was discarded, so the law was never checked"}
+            )
+        return entry
+
+    def law_call(self, spec, bindings: dict) -> str:
+        return unparse(spec.body.ir, {k: render(v) for k, v in bindings.items()})
+
+    # ---- report rendering --------------------------------------------------------------------
+
+    def render_call(self, case: Case) -> str:
+        if case.text is not None:
+            return case.text
+        spec = case.spec
+        parts = [render(case.args[p.name]) for p in spec.value_params if p.name in case.args]
+        o = case.outcome
+        for p in spec.port_params:
+            decl = self.c.ports[p.port]
+            kv = []
+            defaults = initial_state(self.c, p.port, None, None)
+            state = case.port_states.get(p.name, {})
+            for sv in decl.get("state", []):
+                sname = sv["name"]["name"]
+                if sname in state and state[sname] != defaults.get(sname):
+                    kv.append(f"{sname}={render(state[sname])}")
+            port = o.ports.get(p.name) if o is not None else None
+            if port is not None:
+                for m, (kind, _params, ret, _body) in port.methods.items():
+                    rets = port.method_returns[m]
+                    if kind == "source" and rets and any(r != zero_value(ret) for r in rets):
+                        kv.append(f"{m}={render(rets)}")
+            if kv:
+                parts.append(f"{p.name}={p.port}({', '.join(kv)})")
+        return f"{spec.name}({', '.join(parts)})"
+
+    def violation_json(self, v: Violation) -> dict:
+        case = v.case
+        return {
+            "code": v.code,
+            "clause": v.clause.to_json() if v.clause is not None else None,
+            "message": v.message,
+            "call": self.render_call(case) if case is not None else None,
+            "observed": case.outcome.observed() if case is not None and case.outcome is not None else None,
+            "detail": v.detail,
+            "trace": v.trace,
+        }
+
+
+_EIGHTH = st.integers(0, 7)
+
+
+def _with_hints(base, hints: list):
+    """Mostly `base`; about one case in eight starts from a value written in `examples:`."""
+    pick = st.sampled_from(hints)
+
+    @st.composite
+    def draw(d):
+        if d(_EIGHTH) == 7:
+            return d(pick)
+        return d(base)
+
+    return draw()
+
+
+def _pre_view(session, spec, p, port_states):
+    from .ports import PortRuntime
+
+    port = PortRuntime(session.c, session.conv, p, port_states.get(p.name, {}), ZeroResponder(), True)
+    return port.old_view()
+
+
+def _behavior(o: Outcome) -> str:
+    head = o.describe()
+    calls = o.port_calls()
+    if calls:
+        head += "; calls " + ", ".join(calls)
+    return head
+
+
+def _code_rank(code: str) -> int:
+    try:
+        return CODE_ORDER.index(code)
+    except ValueError:
+        return len(CODE_ORDER)
+
+
+def _calls_in(e) -> list[dict]:
+    out = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get("e") == "call" and x.get("func", {}).get("e") == "name":
+                out.append(x)
+            for k, v in x.items():
+                if k != "span":
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    walk(e)
+    return out
+
