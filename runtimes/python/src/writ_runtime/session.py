@@ -736,7 +736,11 @@ class Session:
         found: dict[str, Violation] = {}
         for v in self.check_examples(spec):
             found.setdefault(v.code, v)
-        stats, firsts = self.explore(spec, impl)
+        stats, firsts, large_timeout = self.explore(spec, impl)
+        if large_timeout is not None and "V_TIMEOUT" not in found:
+            entry["warnings"].append(
+                _timeout_large_warning(large_timeout.case.args, self.render_call(large_timeout.case), self.timeout_ms)
+            )
         entry["cases"] = stats["accepted"]
         entry["discarded"] = stats["rejected"]
         entry["returned"] = stats["returned"]
@@ -775,8 +779,11 @@ class Session:
         return entry
 
     def explore(self, spec, impl):
+        """Run the generated cases. Returns the stats, the first violation per code, and the first timeout
+        seen in large mode when no normal-size case timed out (W_TIMEOUT_LARGE rather than V_TIMEOUT)."""
         stats = {"accepted": 0, "rejected": 0, "returned": 0}
         firsts: dict[str, Violation] = {}
+        large_timeouts: list[Violation] = []
 
         examples = self.example_inputs(spec)
         replay: list = []
@@ -797,7 +804,10 @@ class Session:
                     recorded.update(port.recorded_returns())
                 replay.append((args, ps, recorded, o.signature(), _behavior(o), Case(spec, args, ps, o)))
             for v in vs:
-                firsts.setdefault(v.code, v)
+                if v.code == "V_TIMEOUT" and self.builder.large:
+                    large_timeouts.append(v)
+                else:
+                    firsts.setdefault(v.code, v)
 
         try:
             engine.run(body, self.cases, self.seed, shrink=False)
@@ -816,7 +826,8 @@ class Session:
                 None,
                 Case(spec, {}, {}, None, text=f"{spec.name}(...)"),
             )
-        return stats, firsts
+        large_timeout = large_timeouts[0] if large_timeouts and "V_TIMEOUT" not in firsts else None
+        return stats, firsts, large_timeout
 
     def shrink(self, spec, impl, code: str):
         def body(data):
@@ -948,6 +959,7 @@ class Session:
         errors_before = len(self.errors)
         stats = {"accepted": 0, "rejected": 0, "raised": 0}
         firsts: dict[str, Violation] = {}
+        large_timeouts: list[Violation] = []
         law_pools = self.builder.pool_getters([b.type for b in spec.binders])
 
         def make_body(target: str | None):
@@ -1008,7 +1020,10 @@ class Session:
                 if target is None:
                     stats["accepted"] += 1
                     for v in vs:
-                        firsts.setdefault(v.code, v)
+                        if v.code == "V_TIMEOUT" and self.builder.large:
+                            large_timeouts.append(v)
+                        else:
+                            firsts.setdefault(v.code, v)
                 else:
                     for v in vs:
                         if v.code == target:
@@ -1042,6 +1057,9 @@ class Session:
             entry["warnings"].append(
                 {"code": "W_LAW_VACUOUS", "message": "every generated case was discarded, so the law was never checked"}
             )
+        if large_timeouts and "V_TIMEOUT" not in firsts:
+            case = large_timeouts[0].case
+            entry["warnings"].append(_timeout_large_warning(case.args, case.text, self.timeout_ms))
         return entry
 
     def law_call(self, spec, bindings: dict) -> str:
@@ -1089,6 +1107,45 @@ class Session:
 
 _EIGHTH = st.integers(0, 7)
 _LARGE = st.integers(0, LARGE_ONE_IN - 1)
+
+
+def _timeout_large_warning(args: dict, call: str, timeout_ms: int) -> dict:
+    """W_TIMEOUT_LARGE: calls timed out, but only on large-mode inputs. Names the argument most likely used as
+    a size or a count: the integer of largest magnitude, else the longest string or collection."""
+    name, value, score = None, None, 0.0
+    for k, v in args.items():
+        if isinstance(v, bool):
+            continue
+        if isinstance(v, int):
+            s = abs(v) / 2**16
+        elif isinstance(v, (str, list, tuple, dict, set, frozenset)):
+            s = len(v) / 16
+        else:
+            continue
+        if s > score:
+            name, value, score = k, v, s
+    head = (
+        f"{call} did not finish within {timeout_ms} ms, but calls timed out only on large generated values "
+        "(every normal-size case finished)"
+    )
+    if name is None:
+        return {
+            "code": "W_TIMEOUT_LARGE",
+            "message": f"{head}; bound the parameters that set the amount of work with `where it <= N` in the contract",
+            "call": call,
+        }
+    if isinstance(value, int):
+        what, bound = f"`{name}` = {value} is probably a size or a count", "`where it <= N`"
+    else:
+        unit = "characters" if isinstance(value, str) else "elements"
+        what, bound = f"`{name}` has {len(value)} {unit} and is probably a size", "`where len(it) <= N`"
+    return {
+        "code": "W_TIMEOUT_LARGE",
+        "message": f"{head}; {what}: bound this parameter with {bound} in the contract",
+        "call": call,
+        "param": name,
+        "value": render(value),
+    }
 
 
 def _contract_strings(contract) -> list[str]:

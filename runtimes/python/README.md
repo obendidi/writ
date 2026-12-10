@@ -65,11 +65,12 @@ the fresh-process replay is about 0.1 s.
 
 1. **Generation** (`strategies.py`). Hypothesis strategies come from the contract types. Refinements of
    common shapes become bounds (`a <= it <= b`, `len(it)` bounds, `it in {...}`, conjunctions, and
-   `prev` bounds resolved per call); anything else is a filter. Collections hold at most 8 elements and
-   unrefined strings 12 characters, except in **large mode**: one input attempt in 16 draws unrefined
-   strings of 60-120 characters, unrefined collections of 20-40 elements, integers mixed with values near
-   2^31, 2^32, 2^53, 2^63, and 2^64, and refined values at their bounds (`LARGE_*` and `BIG_INTS` in
-   `strategies.py`). Shrinking leaves large mode when the failure does not need it.
+   `prev` bounds resolved per call); anything else is a filter. Collections hold at most 8 elements,
+   unrefined strings 12 characters, and integers stay within 2^16 of their bounds (of 0 when unbounded),
+   except in **large mode**: one input attempt in 16 draws unrefined strings of 60-120 characters,
+   unrefined collections of 20-40 elements, integers over their whole range mixed with values near 2^31,
+   2^32, 2^53, 2^63, and 2^64, and refined values at their bounds (`LARGE_*`, `NORMAL_INT`, and `BIG_INTS`
+   in `strategies.py`). Shrinking leaves large mode when the failure does not need it.
    Strings mix a short ASCII alphabet, a wider alphabet with non-ASCII characters, and, one draw in three
    when the contract has string literals, text built from those literals (examples included), whole and
    character by character, which gives parser contracts inputs in their own syntax.
@@ -100,7 +101,10 @@ the fresh-process replay is about 0.1 s.
 5. **Shrinking** (`engine.py`). A first pass runs all cases and records the first case per violation
    code. Each code is then searched again with the same seed and shrunk by Hypothesis, so a report has
    at most one violation per code per function, each minimal. Timeouts and nondeterminism are reported
-   unshrunk. The shrunk case is re-run under `sys.settrace` for the `trace` slice (last 12 lines of the
+   unshrunk. When every timeout of a function or law came from large mode and all normal-size cases
+   finished, the timeout is the warning `W_TIMEOUT_LARGE` instead of `V_TIMEOUT`: it names the argument
+   most likely used as a size or a count (the integer of largest magnitude, else the longest string or
+   collection) and suggests bounding it with `where it <= N`. The shrunk case is re-run under `sys.settrace` for the `trace` slice (last 12 lines of the
    bound file, changed locals).
 
 Contract expressions are compiled once to closures (`evaluator.py`) with Python semantics. A contract

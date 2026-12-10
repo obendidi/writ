@@ -27,6 +27,11 @@ def verify(proj, **kw):
     return api.verify(proj.ir(), str(proj.root), **kw)
 
 
+def fn_entry(report):
+    (f,) = report["functions"]
+    return f
+
+
 def test_long_inputs_are_reached(project):
     capped = GOLDEN.replace(".strip('-')\n", ".strip('-')[:32].strip('-')\n")
     report = verify(project(SLUG, capped))
@@ -56,3 +61,20 @@ def test_strings_are_built_from_the_contract_text(project):
         "    return line\n"
     )
     assert "V_CRASH" in codes(verify(project(contract, impl)))
+
+
+def test_timeouts_only_on_large_values_are_a_warning(project):
+    """A count parameter that is fast on normal-size values and too slow on huge ones gets W_TIMEOUT_LARGE
+    (bound the parameter); a timeout on a normal-size case stays V_TIMEOUT."""
+    contract = "fn total(n: int where it >= 0) -> int:\n    ensures:\n        result == n\n"
+    counts = "def total(n):\n    c = 0\n    for _ in range(n):\n        c += 1\n    return c\n"
+    f = fn_entry(verify(project(contract, counts), timeout_ms=200))
+    assert f["status"] == "pass" and f["violations"] == []
+    (w,) = [w for w in f["warnings"] if w["code"] == "W_TIMEOUT_LARGE"]
+    assert w["param"] == "n" and int(w["value"]) > 2**16
+    assert "bound this parameter with `where it <= N` in the contract" in w["message"]
+
+    spins = "def total(n):\n    while n % 8 == 3:\n        pass\n    return n\n"
+    f = fn_entry(verify(project(contract, spins, module="spin", impl_path="src/spin.py"), cases=60, timeout_ms=200))
+    assert [v["code"] for v in f["violations"]] == ["V_TIMEOUT"]
+    assert not [w for w in f["warnings"] if w["code"] == "W_TIMEOUT_LARGE"]

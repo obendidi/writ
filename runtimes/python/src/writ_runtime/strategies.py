@@ -23,6 +23,8 @@ from .values import EnumVal, Record
 
 MAX_COLLECTION = 8
 MAX_TEXT = 12
+# Normal-mode integers stay within this distance of their bounds (or of 0 when unbounded).
+NORMAL_INT = 2**16
 # One input attempt in LARGE_ONE_IN is drawn in "large" mode: unbounded strings and collections near
 # these caps, integers near machine and float-exact limits, refined values at their bounds.
 LARGE_ONE_IN = 16
@@ -491,15 +493,18 @@ class StrategyBuilder:
             hi = None if b.hi is None else (math.ceil(b.hi) - 1 if b.hi_strict or b.hi != math.ceil(b.hi) else int(b.hi))
             if lo is not None and hi is not None and lo > hi:
                 return st.nothing()
-            normal = st.integers(min_value=lo, max_value=hi)
+            full = st.integers(min_value=lo, max_value=hi)
+            # Normal mode keeps an open side within NORMAL_INT of the other bound (or of 0), so values big
+            # enough to act as sizes or counts come from large mode only.
+            nlo = lo if lo is not None else (min(-NORMAL_INT, hi - NORMAL_INT) if hi is not None else -NORMAL_INT)
+            nhi = hi if hi is not None else (max(NORMAL_INT, lo + NORMAL_INT) if lo is not None else NORMAL_INT)
             edges = [v for v in BIG_INTS if (lo is None or v >= lo) and (hi is None or v <= hi)]
             for v in (lo, hi):
                 if v is not None:
                     edges += [x for x in (v, v + 1, v - 1) if (lo is None or x >= lo) and (hi is None or x <= hi)]
             edges = sorted(set(edges), key=lambda v: (abs(v), v))
-            if not edges:
-                return normal
-            return self._by_mode(normal, _either(st.sampled_from(edges), normal))
+            large = _either(st.sampled_from(edges), full) if edges else full
+            return self._by_mode(st.integers(min_value=nlo, max_value=nhi), large)
         if name == "float":
             lo = None if b.lo is None else float(b.lo)
             hi = None if b.hi is None else float(b.hi)

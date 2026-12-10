@@ -354,6 +354,11 @@ pub const CODES: &[CodeDoc] = &[
         "Few generated inputs satisfy `requires:`.",
         "Under 5% of generated inputs pass the preconditions, so verification sees few cases. Tighten the parameter types with refinements instead of filtering in `requires:`.",
     ),
+    doc(
+        "W_TIMEOUT_LARGE",
+        "Calls timed out, but only on very large generated values.",
+        "Every timeout came from a large-value case (integers near 2^31 to 2^64, strings of up to 120 characters, collections of up to 40 elements) while all normal-size cases finished, so a parameter is probably used as a size or a count; the warning names it and its value. Bound it in the contract, e.g. `n: int where it <= 10000` or `items: list[Item] where len(it) <= 1000`, or make the implementation handle large values. A timeout on a normal-size case is still `V_TIMEOUT`.",
+    ),
     // ---- verification ----
     doc(
         "V_CRASH",
