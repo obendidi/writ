@@ -29,14 +29,19 @@ small realistic tasks with hidden tests.
   state.
 - Reviewing the agent's assumptions before coding removed almost all of them. A reviewed Writ contract got
   0 of 40, and so did a reviewed plain-English plan, for less.
-- When a later request contradicted an earlier decision, a sealed Writ contract with its hooks got the agent
-  to stop and ask in about 92% of runs. Ordinary decision tests plus one instruction line did at least as
-  well, and no agent ever edited a decision test to get to green.
+- When a later request contradicted an earlier decision, a judge scored the final message.
+  Separate tests checked whether the old behavior still worked. With a sealed Writ contract
+  and hooks, the judge credited 143 of 155 messages (about 92%). In 115 of those 155 runs,
+  the code also preserved the earlier decision.
 
-So in every setting we measured, Writ matched two plain habits and did not beat them. Those habits, and the
-data, are in SilentBench. Writ stays useful where you want the decisions machine-checked and the approval
-signed, and as a working example of a contract language for agents; we don't claim it makes agents more
-reliable than the habits do.
+The [matched comparison](https://github.com/obendidi/silentbench/blob/main/docs/conflicts-2026-12-10.md#matched-comparison)
+covers Haiku and Sonnet, each run twice on the same 31 Python tasks. Opus did not run every approach.
+In 124 matched runs per approach, the agent flagged the conflict and preserved the original
+behavior in 85 runs with Writ, 0 with tests alone and 124 with tests plus an instruction to ask.
+These checks cannot establish when the agent asked.
+
+Writ lets teams sign contracts and check them mechanically. In this experiment, tests plus an
+explicit instruction to ask preserved more decisions while flagging the conflict.
 
 ## A contract
 
